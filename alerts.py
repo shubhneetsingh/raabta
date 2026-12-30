@@ -144,7 +144,7 @@ class Alerts(threading.Thread):
         """New alerts since the last look. Each is remembered, so it is sent once, even after a restart."""
         with self.log.lock:  # one moment in time: a call that ends and rings back is never seen half done
             old = {r["key"] for r in self.log._all("select key from alerted")}
-            new = [(k, text) for k, text in due(self.log.recent(300), self.log.nickname) + (self.log.board.due() if getattr(self.log, "board", None) else []) + (self.log.apps.due() if getattr(self.log, "apps", None) else []) + (self.log.gate.due() if getattr(self.log, "gate", None) else []) + (self.log.asked.due() if getattr(self.log, "asked", None) else []) + (self.log.stops.due() if self.log.stops else []) + (self.log.room.due() if self.log.room else []) + [a for x in ("chatter", "morning") if getattr(self.log, x, None) for a in getattr(self.log, x).due()] + self.lines() if k not in old]
+            new = [(k, text) for k, text in due(self.log.recent(300), self.log.nickname) + (self.log.board.due() if getattr(self.log, "board", None) else []) + (self.log.apps.due() if getattr(self.log, "apps", None) else []) + (self.log.gate.due() if getattr(self.log, "gate", None) else []) + (self.log.asked.due() if getattr(self.log, "asked", None) else []) + (self.log.stops.due() if self.log.stops else []) + (self.log.room.due() if self.log.room else []) + [a for x in ("chatter", "morning", "desk") if getattr(self.log, x, None) for a in getattr(self.log, x).due()] + self.lines() if k not in old]
             self.log.db.executemany("insert into alerted values (?)", [(k,) for k, _ in new])
         return [] if first else new
 

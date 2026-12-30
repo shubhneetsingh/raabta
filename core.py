@@ -12,7 +12,7 @@ import rules
 from hide import hide
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-VERSION = "0.3"
+VERSION = "0.4"
 OWNER = "owner"
 STOP = re.compile(r"\b(?:stop|pause|cancel|roko|ruko|rok do|band kar\w*)\b", re.I)  # an order to stop never waits, in English or Hinglish
 GIVEN = "The owner gave this step to Antigravity"
@@ -87,6 +87,7 @@ class CallLog:
         self.show = None  # pictures and videos for the app
         self.asked = None  # and questions asked only in a chat
         self.cover = None  # and who takes over when one goes silent
+        self.desk = None  # and where a message of the owner belongs
         self.stops = None  # and what the owner stopped
         self.names = None  # and what they are called
         self.updates = None  # whether a newer version is out
@@ -316,7 +317,7 @@ class CallLog:
 
     def explained(self, call):
         """The call, with a line on which project it is about for a chat that could mix them up."""
-        return {**call, "about": "\n".join(x for x in (*((self.works.about_call(call), self.works.sent_to_all(call), self.works.noted(call)) if self.works else ()), *((self.stops.went_on(call), self.stops.about(call)) if self.stops else ()), self.room.tell(call["receiver"]) if self.room else "") if x)}
+        return {**call, "about": "\n".join(x for x in (*((self.works.about_call(call), self.works.sent_to_all(call), self.works.noted(call)) if self.works else ()), *((self.stops.went_on(call), self.stops.about(call)) if self.stops else ()), self.desk.about_small(call) if self.desk else "", self.room.tell(call["receiver"]) if self.room else "") if x)}
 
     def per_hour(self, new=None):
         """How many calls one piece of work may use in an hour. 0: no limit, unless the owner sets one in the app."""
@@ -551,7 +552,7 @@ def prompt(call, auto_hang_up, name=lambda address: address, answered=False, ope
     if call["kind"] == "callback":
         lines.append("This is the result of a call made earlier. Continue the task only if something is left to do.")
         lines.append("If the next step belongs to what the owner already asked for, just do it; don't ask for a go-ahead.")
-        if call["sender"] == OWNER:
+        if call["sender"] == OWNER and "\n\nResult: RAABTA answers this, not the owner." not in call["message"]:
             lines.append("The owner said this in their own RAABTA app. Don't ask the same thing there again.")
     lines.append(
         f'To ring another agent: {phone} ring {code} "<agent or chat name>" "<message>"\n'

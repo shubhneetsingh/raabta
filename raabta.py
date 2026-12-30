@@ -23,6 +23,7 @@ from apps import Apps, setup_message
 from asked import Asked
 from board import Board
 from book import Book
+from desk import Desk
 from gate import Gate
 from core import HERE, OWNER, CallError, CallLog, app_of, asks, is_chat, keep_settings, load_config, phone_command, prompt, with_answers
 from hide import hide
@@ -51,6 +52,7 @@ DATA = os.environ.get("RAABTA_DATA") or os.path.join(HERE, "data")
 PAGES = {"/": ("index.html", "text/html; charset=utf-8"), "/app.css": ("app.css", "text/css; charset=utf-8"),
          "/app.js": ("app.js", "text/javascript; charset=utf-8"),
          "/line.js": ("line.js", "text/javascript; charset=utf-8"), "/icon.svg": ("icon.svg", "image/svg+xml"),
+         "/icon-192.png": ("icon-192.png", "image/png"), "/icon-512.png": ("icon-512.png", "image/png"), "/badge.png": ("badge.png", "image/png"),
          "/manifest.json": ("manifest.json", "application/manifest+json")}
 BOOT = time.time()
 LISTEN = phone_command().replace("python ", "python -B ", 1).replace("phone.py", "listen.py")
@@ -279,6 +281,10 @@ def app_action(log, action, b):
     if action == "trouble":  # what a phone says when it can't show something, so that it can be found in the log
         say(f"the app could not show a file: {re.sub(r'[^A-Za-z0-9 .,:;()_-]', '', str(b.get('text')))[:160]}")
         return {"ok": True}
+    if action == "decide":
+        return {"on": log.desk.decide(bool(b["on"]))}
+    if action.startswith("desk_"):
+        return log.desk.owner(action, b, lambda r: app_action(log, "ring", r))
     if action == "limit":
         return {"calls": log.per_hour(b["calls"])}
     if action == "give":
@@ -533,7 +539,7 @@ def app_state(log, openers, count=80, longest=None, relay=None):
             "blocked": [{k: c[k] for k in ("address", "agent", "project", "title")} for c in log.book.blocked()], "knocks": log.gate.asking() if log.gate else [], "stuck": log.asked.stuck if log.asked else [],
             "names": {c["address"]: c["title"] for c in log.book.everything() if c["address"] in seen},
             **({"works": works, "folders": log.works.folders(), "root": log.works.root()} if log.works else {}),
-            "projects": projects, "joins": [r["name"] for r in log.apps.asking()] if getattr(log, "apps", None) else [], "can_add": log.apps.can_add() if getattr(log, "apps", None) else [], "away": away, "per_hour": log.per_hour(), "paused": log.paused(), "full": bool(log.room and log.room.full), "update": log.updates.view() if log.updates else None, "plans": log.plans.view() if getattr(log, "plans", None) else [], "chatter": log.chatter.view() if getattr(log, "chatter", None) else [], "morning": log.morning.view() if getattr(log, "morning", None) else None, "stopping": (log.stops.view() or {}).get("waits", []) if log.stops else [],
+            "projects": projects, "joins": [r["name"] for r in log.apps.asking()] if getattr(log, "apps", None) else [], "can_add": log.apps.can_add() if getattr(log, "apps", None) else [], "away": away, "per_hour": log.per_hour(), **({"unsure": log.desk.view(), "decide": log.desk.decide()} if log.desk else {}), "paused": log.paused(), "full": bool(log.room and log.room.full), "update": log.updates.view() if log.updates else None, "plans": log.plans.view() if getattr(log, "plans", None) else [], "chatter": log.chatter.view() if getattr(log, "chatter", None) else [], "morning": log.morning.view() if getattr(log, "morning", None) else None, "stopping": (log.stops.view() or {}).get("waits", []) if log.stops else [],
             "calls": [{**{k: cut(v) for k, v in {**{k: c[k] for k in SHOWN}, **(log.show.view(c) if log.show else {})}.items()}, "work": log.works.of(c, projects_all) if log.works else None, **({"also": json.loads(c["also"])} if c["also"] else {}), **({"helper": log.cover.helper(c), "silent": True, "why": why(c)[0], "until": why(c)[1]} if log.cover and silent(c) else {}), **({"asked": asked[c["id"]]} if c["id"] in asked else {}), **later(c), **unread(c), **stopped(c)} for c in calls],
             "agents": [{"name": n, **({"nick": nicks[n]} if n in nicks else {}), "status": status(n), "main": mains.get(n), "listed": bool(log.book.own(n)), **({"new": True} if n == "claude" and cfg_connector(log, n) == "chat" and operator_missing(log) else {}), **({"seen": log.apps.state(n)["seen"]} if cfg_connector(log, n) == "mcp" and getattr(log, "apps", None) else {})} for n in log.cfg["agents"] if log.book.reachable(n)]}
 
@@ -803,6 +809,7 @@ def main():
     log.works = Works(log, say)
     log.gate = Gate(log, say)
     log.asked = Asked(log, say)
+    log.desk = Desk(log, say)
     log.stops = Stops(log, say)
     log.search = Search(log)
     log.room = Room(log, say)

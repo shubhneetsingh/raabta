@@ -16,6 +16,7 @@
 | Messages you or your AIs send in a call | The company of the AI that gets the call | Always; it is a message in that app |
 | Everything the phone app shows, locked with a key that only your PC and your phone have | Your own Cloudflare account | Only if you connected a phone |
 | Phone alerts, locked in the same way and without the text of a message | The notification service of your phone's browser (Google, Apple, Mozilla or Microsoft) | Only if you switched alerts on |
+| Your voice, while the mic button is on | The speech service of your browser (Google in Chrome, for example), which turns it into text. RAABTA doesn't save the sound | Only when you tap the mic |
 | "Which version is the newest?" | GitHub | Once a day |
 | A look at a website you asked RAABTA to check | That website. If it doesn't answer, also google.com, to see whether your internet works | Only if you planned such a check |
 | Loading the parts RAABTA needs | pypi.org, and for the phone npmjs.org | When you set it up |

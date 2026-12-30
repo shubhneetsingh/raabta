@@ -1,5 +1,15 @@
 # What's new
 
+## 0.4
+
+- A new logo: two friends and the line between them
+- One box on Home: write what you want done, and RAABTA finds the right project and AI
+- A mic button, so that you can talk instead of typing, in English or Hindi. It uses the speech service of your browser
+- A switch under Settings, "Let them decide small steps". It is off until you switch it on. Publishing, deleting, money and passwords still come to you
+- A tidier look: your own messages stand out, and on a wide screen everything sits in the middle
+
+If you use your phone, double-click "Connect my phone" again to update it too.
+
 ## 0.3
 
 - One name everywhere: RAABTA. The skill, the Windows task, the files and every message use it now

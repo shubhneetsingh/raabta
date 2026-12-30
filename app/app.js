@@ -92,7 +92,7 @@ const label = n => n === "owner" ? "You" : n.includes(":new-") ? "New chat" : !n
 const AI = a => ["claude", "antigravity", "muse", "cursor", "codex"].includes(a) ? "ai-" + a : "ai-x" + [...a].reduce((n, c) => n + c.charCodeAt(0), 0) % 5; // colour class
 const badge = n => { const a = n.split(":")[0]; return h("span", {class: "badge " + (a === "owner" ? "you" : AI(a)), "aria-hidden": "true"}, a === "owner" ? "You" : a[0].toUpperCase() + a[1]); };
 const list = names => names.length < 2 ? names.join("") : names.slice(0, -1).join(", ") + " and " + names.at(-1);
-const TIME = new Intl.DateTimeFormat([], {hour: "2-digit", minute: "2-digit"}), DAY = new Intl.DateTimeFormat([], {day: "numeric", month: "short"}); // made once: making one is slow
+const TIME = new Intl.DateTimeFormat([], {hour: "numeric", minute: "2-digit"}), DAY = new Intl.DateTimeFormat([], {day: "numeric", month: "short"}); // made once: making one is slow
 const clock = t => {
   const d = new Date(t * 1000), time = TIME.format(d);
   return d.toDateString() === new Date().toDateString() ? time : DAY.format(d) + ", " + time;
@@ -281,7 +281,7 @@ addEventListener("popstate", e => {
 
 // ---- home
 function needs() { // everything that waits for the owner, oldest first
-  const out = waiting().map(c => ({key: "c" + c.id, call: c}));
+  const out = [...(state.unsure || []).map(u => ({key: "u" + u.id, unsure: u})), ...waiting().map(c => ({key: "c" + c.id, call: c}))]; // what you just wrote comes first
   for (const s of stuck()) out.push({key: "s" + s.id, stuck: s});
   for (const n of state.joins || []) out.push({key: "j" + n, join: n});
   for (const k of state.knocks || []) out.push({key: "k" + k.chat, knock: k});
@@ -297,6 +297,7 @@ function drawNotice() {
   box.hidden = !text; if (box.textContent !== text) box.textContent = text;
 }
 function drawHome() {
+  $("desk").hidden = !state.unsure || !state.works.length; // an older RAABTA on the PC has no such box
   drawNotice();
   const all = needs(), n = all.length;
   $("home-title").textContent = state.early ? "Your projects" : !n ? "Nothing needs you" : n === 1 ? "One thing needs you" : n + " things need you";
@@ -455,6 +456,8 @@ function card(x) {
   if (x.join) return make(x.join, "", `${app(x.join)} wants to join`, "It will see your chats' names, ring them, and take tasks. It can't approve anything for you. Only let it in if you just added it.", act("Let it in", "go", "join", x.join, off), act("No", "line", "join_no", x.join, off));
   if (x.chatter) { const t = x.chatter, w = state.works.find(w => w.id === t.work); return make(t.a, w ? w.name : "", `${app(t.a)} and ${app(t.b)} rang each other ${t.n} times in an hour`, "That's unusually often, and it uses up your allowance. It can be fine when they have a lot to do together.", act("It's fine", "go", "fine", t.id, off), w && act("Stop the project", "line", "chat_stop", t.id, off)); }
   if (x.stuck) { const s = x.stuck; return make(s.chat, works().find(w => w.members.includes(s.chat))?.name || "", `${app(s.chat)} waits for you to press Allow`, `It wants to: ${s.what}\n\nAnswer it on your PC, in the chat "${s.title}". This card then goes away by itself.`, act("OK, I'll do it there", "line", "seen", x.key)); }
+  if (x.unsure) { const u = x.unsure, all = ui.wide === u.id, seen = all ? u.works : u.works.slice(0, 4); return h("article", {class: "ask", key: k}, h("p", {class: "q"}, "Which project is this for?"), h("p", {}, u.text), h("div", {class: "acts"}, seen.map((w, i) => act(works().find(p => p.id === w)?.name || "Project", i ? "line" : "go", "desk_to", u.id + " " + w, off)),
+    seen.length < u.works.length && act("More", "plain", "desk_all", u.id), act("Don't send it", "plain", "desk_drop", u.id, off)), error); }
   if (x.knock) { const n = x.knock; return make(n.chat, n.project === "Outside of Project" ? "" : n.project, `Let "${n.title}" work with your other AIs?`, `${n.out ? "It wants to ring " + n.other : n.other + " wants to ring it"}${n.more ? `, and ${n.more} more ${n.more > 1 ? "calls wait" : "call waits"}` : ""}:\n${n.text}`, act("Let it in", "go", "chat_in", n.chat, off), act("No", "line", "chat_no", n.chat, off)); }
   if (x.open) return make(x.empty, x.open.name, `${app(x.empty)} has no chat for this folder yet`, `On your PC, open the folder ${windows(x.open.folder)} in ${real(x.empty)} and send any first message in a new chat. ${x.open.waits ? "The project then starts" : "It then joins"} by itself.\n\nIs the chat already there? Choose it here:`, pickChat(x.open, x.empty) || act("Open project", "line", "open", "w" + x.open.id));
   if (x.board) { const p = x.board; return make(p.lead, p.name, p.state === "asking" ? "The task list is ready. Is it OK?" : p.lead_late ? `${label(p.lead)} hasn't started` : "A task needs you", "", act("Look at it", "go", "open", "b" + p.id)); }
@@ -677,7 +680,7 @@ function talk(calls) { // calls read as one conversation
   rows($("talk"), [...(early > 0 ? [["early", early, {early}]] : []), ...newest.map(m => { return [m.key, [m.text.length, m.at, m.now && m.text, m.to, (m.calls || []).map(c => c.state === "ringing" && [c.later, c.queue, c.held, c.room]), m.held, drawnFiles(m.files), m.sending, m.bad, ui.wide.has(m.key), wrong(m)], m]; })], m => {
     if (m.early) return h("li", {key: "early"}, h("button", {class: "more", do: "early"}, `Show ${m.early > 40 ? 40 : m.early} earlier`));
     const all = ui.wide.has(m.key), short = m.text.slice(0, 600), long = m.text.length > 600 || m.text.split("\n").length > 8;
-    return h("li", {key: m.key, class: m.sending && "sending"}, badge(m.who), h("div", {}, h("p", {class: "by"}, `${m.who === "owner" ? "You" : app(m.who)}${m.to ? " to " + list(m.to.map(n => n === "owner" ? "you" : app(n))) : ""}, ${m.now ? "now" : m.sending ? "sending" : clock(m.at)}${m.bad ? ", not done" : m.held ? ", then on hold" : ""}`),
+    return h("li", {key: m.key, class: (m.who === "owner" ? "mine" : "") + (m.sending ? " sending" : "")}, badge(m.who), h("div", {}, h("p", {class: "by"}, `${m.who === "owner" ? "You" : app(m.who)}${m.to ? " to " + list(m.to.map(n => n === "owner" ? "you" : app(n))) : ""}, ${m.now ? "now" : m.sending ? "sending" : clock(m.at)}${m.bad ? ", not done" : m.held ? ", then on hold" : ""}`),
       h("p", {class: "words" + (long && !all ? " clip" : "")}, all ? m.text : short), long && h("button", {class: "more", do: "wide", "data-v": m.key}, all ? "Show less" : "Show all"), files(m.from?.id, m.files),
       (m.calls || []).filter(c => c.state === "ringing").map(c => h("div", {class: "acts", key: "ring" + c.id}, h("span", {class: "soft"}, (m.to.length > 1 && !c.queue ? app(c.receiver) + ": " : "") + (c.kind === "stop" ? "Not heard yet" : c.held ? state.paused ? "Paused" : switchedOff(c) ? `Waits until you switch ${app(c.receiver)} on` : "Waits until you press Continue" : c.room ? "A heavy job. Waits until your PC has room" : c.later ? "Goes on at " + clock(c.later) : c.queue ? `Waits until ${app(c.receiver)} is free` : "Ringing")), c.room && h("button", {class: "more", do: "anyway", "data-v": c.id}, "Start it anyway"), c.kind !== "stop" && h("button", {class: "more", do: "cancel_ring", "data-v": c.id}, "Cancel"))), wrong(m) && h("p", {class: "error"}, wrong(m))));
   });
@@ -711,7 +714,7 @@ function drawChats() {
   else rows($("chat-list"), fits.map(c => [c.address, [c.title, c.project, ui.picked.has(c.address), c.kept, busy.has("k" + c.address), errors.get("k" + c.address)], c]), c => c.kept
     ? h("li", {class: "item", key: c.address}, badge(c.agent), h("div", {}, h("b", {}, c.title), h("p", {class: "soft"}, app(c.agent) + ", kept out. It can't ring others or be rung"), h("p", {class: "error", role: "alert"}, errors.get("k" + c.address) || "")), act("Let it in", "line", "chat_in", c.address, busy.has("k" + c.address)))
     : h("li", {key: c.address}, h("button", {class: "pick", do: "pick", "data-v": c.address, "aria-pressed": String(ui.picked.has(c.address))}, badge(c.agent),
-    h("span", {}, h("b", {}, c.title), h("span", {class: "soft"}, app(c.agent) + (c.project && c.project !== "Outside of Project" ? ", " + c.project : ""))), h("span", {class: "tick"}, icon("tick")))));
+    h("span", {}, h("b", {}, c.title), h("span", {class: "soft"}, app(c.agent) + (c.project && c.project !== "Outside of Project" && c.project !== c.title.toLowerCase() ? ", " + c.project : ""))), h("span", {class: "tick"}, icon("tick")))));
   const chosen = all.filter(c => ui.picked.has(c.address));
   $("ring").hidden = !chosen.length;
   const single = chosen.length === 1 && chosen[0].address.includes(":"), team = chosen.length > 1 && chosen.every(c => c.address.includes(":") || own(c.agent)) && new Set(chosen.map(c => c.agent)).size === chosen.length;
@@ -746,7 +749,7 @@ async function copy(message, where) {
 
 // ---- settings
 let mine = ""; // which files of the app this page has
-let limit = null, limitTimer = 0, pausing = null; // limit: what you just chose, until the PC has heard it. 0: none
+let limit = null, limitTimer = 0, pausing = null, deciding = null; // limit: what you just chose, until the PC has heard it. 0: none
 const perHour = () => limit ?? state.per_hour ?? 0;
 const drawVersion = () => { $("version").textContent = `Version ${[state.update?.mine, mine].filter(Boolean).join(", ")}`; };
 function drawSettings() {
@@ -754,6 +757,8 @@ function drawSettings() {
   $("limited").setAttribute("aria-checked", String(perHour() > 0));
   $("limit-row").hidden = !perHour();
   $("limit").textContent = perHour();
+  $("decide-row").hidden = state.decide === undefined;
+  $("decide").setAttribute("aria-checked", String(deciding ?? !!state.decide));
   $("pause").setAttribute("aria-checked", String(pausing ?? state.paused));
 }
 function setLimit(to) { // the number moves at once; the PC hears it when you stop tapping
@@ -926,6 +931,17 @@ const DO = {
   },
   async app_other() { const r = await slow("x+", "setup_message", {}, "Message made"); if (r?.message) copy(r.message, "Paste it into the AI app you want to add. You then let it in under Home."); },
   limit(v) { const now = perHour(); setLimit(Math.min(100, Math.max(5, +v > 0 ? Math.floor(now / 5) * 5 + 5 : Math.ceil(now / 5) * 5 - 5))); },
+  desk_to(v) { const [id, work] = v.split(" ").map(Number); slow("u" + id, "desk_to", {id, work}, "Sent. The answer comes in that project"); }, desk_all(v) { ui.wide = +v; drawNow(); }, desk_drop(v) { quick("u" + v, "desk_drop", {id: +v}, "Not sent"); },
+  async decide() {
+    deciding = !(deciding ?? state.decide); $("settings-error").textContent = ""; drawSettings();
+    try { const r = await api("/app/decide", {on: deciding}); if (!r.queued) state.decide = deciding; } catch (e) { $("settings-error").textContent = say(e); }
+    deciding = null; draw(); refresh();
+  },
+  mic(v) {
+    if (ear && ear.box.id === v) { if (!ear.done) { ear.done = true; ear.run.stop(); } return drawEar(); } // the last words may still come
+    deaf(); $(v).form.querySelector(".error").textContent = ""; ear = {box: $(v)}; hear(); drawEar();
+  },
+  tongue(v) { localStorage.setItem(VOICE, v); if (ear) { const box = ear.box; deaf(); ear = {box}; hear(); } drawEar(); },
   limited() { setLimit(perHour() ? 0 : 15); },
   async pause() {
     pausing = !(pausing ?? state.paused); $("settings-error").textContent = ""; drawSettings();
@@ -938,7 +954,7 @@ document.addEventListener("click", e => { const b = e.target.closest("[data-do]"
 document.addEventListener("keydown", e => {
   if (e.key === "Enter" && e.target.id === "nick") { e.preventDefault(); return document.querySelector("[data-do=nick_save]")?.click(); }
   if (e.key === "Escape") { if (looking_at) DO.look_close(); else if (ui.sheet) DO.close(); else if (ui.write) DO.write(0); }
-  if (e.key === "Enter" && !e.shiftKey && !e.isComposing && wide.matches && ["message", "tell-text"].includes(e.target.id)) { e.preventDefault(); e.target.form.requestSubmit(); }
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing && wide.matches && ["message", "tell-text", "desk-text"].includes(e.target.id)) { e.preventDefault(); e.target.form.requestSubmit(); }
 });
 $("find").oninput = () => draw();
 $("goal").oninput = $("name").oninput = () => { $("sheet-error").textContent = ""; draw(); };
@@ -946,6 +962,39 @@ $("folder").onchange = e => { form.folder = e.target.value; drawNow(); if (form.
 $("each").oninput = e => { if (e.target.id !== "note-text") return; const w = find(ui.project); noteDraft.set(w.key, {text: e.target.value, was: noteDraft.get(w.key)?.was ?? w.noted}); errors.delete("note" + w.key); drawNow(); };
 $("each").onchange = e => { if (ui.plan && e.target.id.startsWith("plan-")) { ui.plan[e.target.id.slice(5)] = e.target.value; if (e.target.id === "plan-only") ui.plan.every = ui.plan.only ? "60" : "day"; errors.delete("plan" + ui.plan.key); drawNow(); return; } const f = ui.join; if (!f) return; if (e.target.id === "join-chat") f.chat = e.target.value; else if (e.target.id === "join-folder") f.folder = e.target.value; else return; errors.delete("add" + f.key); drawNow(); };
 $("which").onchange = e => { form.chat[e.target.dataset.app] = e.target.value; $("sheet-error").textContent = ""; drawNow(); };
+
+// ---- talking instead of typing. The browser's own voice service writes it into the box, RAABTA keeps no sound, and nothing goes out before you tap Send
+const Ear = window.SpeechRecognition || window.webkitSpeechRecognition, VOICE = "raabta-voice";
+const DEAF = {"not-allowed": "Allow the microphone for RAABTA in your browser, then tap the mic again.", "service-not-allowed": "This browser doesn't let RAABTA listen. Use the mic on your keyboard.", "audio-capture": "No microphone was found.", network: "The voice service can't be reached. Check your internet.", "language-not-supported": "This browser can't write that language."};
+let ear = null; // {box, run, before, got, done}: the box you talk into
+const tongue = () => localStorage.getItem(VOICE) || "en-IN";
+function drawEar() {
+  for (const b of document.querySelectorAll(".mic")) {
+    const on = !!ear && !ear.done && ear.box.id === b.dataset.v, row = b.form.querySelector(".voice");
+    b.hidden = !Ear; b.setAttribute("aria-pressed", String(on)); row.hidden = !on; row.querySelector("span").textContent = on ? "Listening. Tap the mic to stop" : "";
+    for (const t of row.querySelectorAll("button")) t.setAttribute("aria-pressed", String(t.dataset.v === tongue()));
+  }
+}
+function hear() { // it stops by itself after each sentence, so it starts again until you stop or say nothing
+  const run = new Ear(), mine = ear;
+  Object.assign(run, {lang: tongue(), interimResults: true, continuous: false});
+  Object.assign(mine, {run, before: mine.box.value.trimEnd(), got: false});
+  const current = () => ear === mine && mine.run === run;
+  run.onresult = e => {
+    if (!current()) return;
+    const text = [...e.results].map(r => r[0].transcript).join("").trim();
+    if (text) { mine.got = true; mine.box.value = (mine.before && mine.before + " ") + text; mine.box.scrollTop = mine.box.scrollHeight; }
+  };
+  run.onerror = e => { if (current() && DEAF[e.error]) { mine.done = true; mine.box.form.querySelector(".error").textContent = DEAF[e.error]; } };
+  run.onend = () => { if (!current()) return; if (mine.got && !mine.done) return hear(); ear = null; drawEar(); };
+  try { run.start(); } catch { ear = null; }
+}
+function deaf() { if (!ear) return; const run = ear.run; ear = null; try { run.abort(); } catch {} drawEar(); } // whatever is still coming no longer counts
+document.addEventListener("submit", deaf, true);
+document.addEventListener("input", e => { if (ear && e.isTrusted && e.target === ear.box) deaf(); });
+document.addEventListener("click", e => { if (ear && !ear.box.form.contains(e.target)) deaf(); }, true);
+document.addEventListener("visibilitychange", () => document.hidden && deaf());
+drawEar();
 
 async function send(names, text, error, box, page = "") { // what you wrote shows at once; if it can't be sent, it comes back
   error.textContent = ""; box.value = "";
@@ -967,6 +1016,20 @@ $("ring").onsubmit = ev => {
   const draft = $("tell-text").value;
   send(names, text, $("tell-error"), $("tell-text"), ui.project);
   $("tell-text").value = draft; $("project-body").scrollTop = $("project-body").scrollHeight;
+};
+$("desk").onsubmit = async ev => { // one box for everything: the PC finds the project and the AI
+  ev.preventDefault();
+  const box = $("desk-text"), text = box.value.trim(), error = $("desk-error"), button = $("desk").querySelector("button");
+  if (!text || button.disabled) return box.focus();
+  error.textContent = ""; button.disabled = true;
+  try {
+    const r = await api("/app/desk_tell", {text});
+    if (box.value.trim() === text) box.value = "";
+    await refresh();
+    if (r.unsure) { box.blur(); $("home").scrollTo({top: 0}); }
+    toast(r.hidden ? HIDDEN : r.queued ? "Saved. It is sent when your PC is back online" : r.unsure ? "Tap the project it is for" : `Sent to ${app(r.to)} in ${works().find(w => w.id === r.work)?.name || "your project"}`);
+  } catch (e) { error.textContent = say(e); }
+  button.disabled = false;
 };
 $("tell").onsubmit = ev => {
   ev.preventDefault();
@@ -1086,7 +1149,7 @@ document.addEventListener("visibilitychange", update);
 // ---- starting
 function deviceName() {
   const kind = /Android|iPhone|iPad/.exec(navigator.userAgent);
-  return (kind ? kind[0] : "Browser") + ", " + new Date().toLocaleDateString();
+  return (kind ? kind[0] : "Browser") + ", " + DAY.format(new Date());
 }
 
 function startPhone() {

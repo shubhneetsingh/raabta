@@ -564,6 +564,8 @@ class Asked(threading.Thread):
             return  # it asked through RAABTA as well
         c = log.ring(who, OWNER, question + (f"\n\n{about}" if about else ""), plain=True)
         log.db.execute("insert into asked values (?,?,?,?,?)", (c["id"], who, key, json.dumps(choices), 2 if there == "typed" else int(there)))
+        if not there and log.desk and log.desk.answer(c):
+            return
         self.say(f"call {c['id']}: {app_of(who)} asked something in its own chat, sent to you")
 
     # ---- a step that Claude only does after a typed yes: the owner can give it to Antigravity
