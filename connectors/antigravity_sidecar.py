@@ -9,14 +9,14 @@ import time
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DATA = os.environ.get("SWITCHBOARD_DATA") or os.path.join(ROOT, "data")
+DATA = os.environ.get("RAABTA_DATA") or os.path.join(ROOT, "data")
 AGENT = "antigravity"
 ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
 
 def request(path, body=None):
-    with open(os.path.join(ROOT, "switchboard.config.json"), encoding="utf-8") as f:
-        port = int(os.environ.get("SWITCHBOARD_PORT") or json.load(f)["port"])
+    with open(os.path.join(ROOT, "raabta.config.json"), encoding="utf-8") as f:
+        port = int(os.environ.get("RAABTA_PORT") or json.load(f)["port"])
     with open(os.path.join(DATA, f"{AGENT}.key")) as f:
         key = f.read().strip()
     req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", None if body is None else json.dumps(body).encode(),
@@ -44,7 +44,7 @@ def deliver(call):
     if chat:
         args = ["send-message", f"--title=Call {call['id']}", chat, call["prompt"]]
     else:
-        args = ["new-conversation", f"--model={call['model']}", "--title=Switchboard phone", call["prompt"]]
+        args = ["new-conversation", f"--model={call['model']}", "--title=RAABTA phone", call["prompt"]]
     r = subprocess.run(agentapi() + args, capture_output=True, text=True, encoding="utf-8", errors="replace",
                        timeout=30, creationflags=subprocess.CREATE_NO_WINDOW)
     try:
@@ -73,8 +73,8 @@ def main():
                     report = {"agent": AGENT, "id": call["id"], "ok": False, "error": f"{type(e).__name__}: {e}"[:400]}
                 print("call", call["id"], "delivered" if report["ok"] else report["error"], flush=True)
                 request("/delivered", report)
-        except Exception as e:  # switchboard not running yet: wait and try again
-            print("waiting for the switchboard:", type(e).__name__, file=sys.stderr, flush=True)
+        except Exception as e:  # RAABTA not running yet: wait and try again
+            print("waiting for RAABTA:", type(e).__name__, file=sys.stderr, flush=True)
             time.sleep(10)
 
 

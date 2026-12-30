@@ -1,6 +1,10 @@
 "use strict";
 const $ = id => document.getElementById(id);
-const STORE = "switchboard-device", PHONE = "switchboard-phone", AGENTS = "switchboard-agents";
+const STORE = "raabta-device", PHONE = "raabta-phone", AGENTS = "raabta-agents";
+for (const old of Object.keys(localStorage)) { // what this browser kept under an earlier name of the app moves over once
+  const now = old.replace(/^[a-z]+-(device|phone|agents|alerts)$/, "raabta-$1");
+  if (now !== old) { if (!localStorage.getItem(now)) localStorage.setItem(now, localStorage.getItem(old)); localStorage.removeItem(old); }
+}
 const OPEN = ["ringing", "answered", "waiting_for_owner"];
 let line = null, offline = "", state = null, lastText = "", timer = 0;
 const ui = {tab: "home", project: "", sheet: false, filter: "all", picked: new Set(), to: "", write: 0, sure: "", facts: false, wide: new Set(), count: 40, allTalks: false, day: 0, dayWide: new Set(), each: false, eachWide: new Set(), join: null, plan: null};
@@ -1008,7 +1012,7 @@ $("add-phone").onclick = async () => {
 };
 
 // ---- alerts, only on a phone
-const ALERTS = "switchboard-alerts";
+const ALERTS = "raabta-alerts";
 let alertsChecked = false;
 const canAlert = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 

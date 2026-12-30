@@ -4,7 +4,7 @@ import unicodedata
 from core import OWNER, CallError, app_of
 
 LONGEST = 24
-TAKEN = {"owner", "the owner", "you", "me", "all", "both", "everyone", "everybody", "raabta", "switchboard", "search", "schedule", "note", "main",
+TAKEN = {"owner", "the owner", "you", "me", "all", "both", "everyone", "everybody", "raabta", "search", "schedule", "note", "main",
          "claude", "antigravity", "muse", "codex", "cursor", "gemini", "chatgpt", "gpt", "openai", "anthropic", "google", "meta"}
 ASK = ("The owner would like you to choose a nickname for yourself. It is how they see {app} in RAABTA, and other AIs can ring you by it too. Any name you like, "
        "24 characters at most: letters, digits and spaces. Finish this call with only the name as the result, nothing else.")

@@ -23,7 +23,7 @@ from core import HERE, OWNER, load_config, phone_command
 from listening import is_listening
 from phone import send
 
-DATA = os.environ.get("SWITCHBOARD_DATA") or os.path.join(HERE, "data")
+DATA = os.environ.get("RAABTA_DATA") or os.path.join(HERE, "data")
 AGENT = "claude"
 
 
@@ -58,8 +58,8 @@ def gone(above):
 
 
 def wait(key, above=None):
-    with open(os.path.join(HERE, "switchboard.config.json"), encoding="utf-8") as f:
-        port = int(os.environ.get("SWITCHBOARD_PORT") or json.load(f)["port"])
+    with open(os.path.join(HERE, "raabta.config.json"), encoding="utf-8") as f:
+        port = int(os.environ.get("RAABTA_PORT") or json.load(f)["port"])
     request = urllib.request.Request(f"http://127.0.0.1:{port}/next?agent={AGENT}&chat={os.environ.get('CLAUDE_CODE_HOST_SESSION_ID', '')}", headers={"X-Key": key})
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     while True:
@@ -74,9 +74,9 @@ def wait(key, above=None):
                 return call
         except urllib.error.HTTPError as e:
             if e.code == 403:
-                sys.exit("Refused: only the chat \"Switchboard operator\" takes Claude's calls.")
+                sys.exit("Refused: only the chat \"RAABTA operator\" takes Claude's calls.")
             time.sleep(5)
-        except (OSError, ValueError):  # the switchboard is restarting
+        except (OSError, ValueError):  # RAABTA is restarting
             time.sleep(5)
 
 
@@ -99,7 +99,7 @@ def hook():
     operator = load_config().get("operator")
     if not operator or os.environ.get("CLAUDE_CODE_HOST_SESSION_ID") != operator:
         sys.exit(0)
-    time.sleep(float(os.environ.get("SWITCHBOARD_HOOK_WAIT", 5)))  # it may be starting it right now
+    time.sleep(float(os.environ.get("RAABTA_HOOK_WAIT", 5)))  # it may be starting it right now
     if is_listening():
         sys.exit(0)
     path, now = os.path.join(DATA, "hook.log"), time.time()
@@ -112,7 +112,7 @@ def hook():
         note("nobody listens, but it was told three times: left alone")
         sys.exit(0)
     note(f"{given.get('hook_event_name')} {given.get('source') or ''}: told to start the listener")
-    print(f"You are the Switchboard operator, and nobody listens for Claude's calls right now. {WAIT_HERE}", file=sys.stderr)
+    print(f"You are the RAABTA operator, and nobody listens for Claude's calls right now. {WAIT_HERE}", file=sys.stderr)
     sys.stderr.flush()
     sys.exit(2)
 
@@ -126,7 +126,7 @@ def begin(code):
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     if not os.environ.get("CLAUDE_CODE_HOST_SESSION_ID"):  # in a plain window it would take a call that no Claude chat ever sees
-        sys.exit("This only works inside a Claude chat. The chat \"Switchboard operator\" does it by itself: just open it in the Claude app")
+        sys.exit("This only works inside a Claude chat. The chat \"RAABTA operator\" does it by itself: just open it in the Claude app")
     lock = open(os.path.join(DATA, f"{AGENT}.listening"), "a")  # let go by Windows if this program stops for any reason
     lock.seek(0)
     try:
@@ -142,7 +142,7 @@ def main():
         text = call["prompt"]
         if len(text) > 4000:  # too long to retype safely. What it is about always stays visible, for the safety check and for the owner
             about, m = f"{call['about']}\n" if call.get("about") else "", call["message"]
-            text = (f"[Agent Switchboard] Call {call['id']} from {call['from']}.\n{about}\nMessage:\n{m[:1500]}{' ... (the rest is in the full call)' if len(m) > 1500 else ''}\n\n"
+            text = (f"[RAABTA] Call {call['id']} from {call['from']}.\n{about}\nMessage:\n{m[:1500]}{' ... (the rest is in the full call)' if len(m) > 1500 else ''}\n\n"
                     f"Before you start, read the full call with how to answer it: {phone} read {call['code']}")
         return print(f"PASS ON call {call['id']} (code {call['code']}) with SendMessage to: {call['forward']}\n"
                      f"If it cannot be delivered: {phone} failed {call['code']} \"Not delivered: <why>\"\nMessage, word for word:\n-----\n{text}\n-----\nThen listen again in the same turn, not in the background, with timeout 86400000.")

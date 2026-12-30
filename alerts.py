@@ -118,7 +118,7 @@ class Alerts(threading.Thread):
         return {"ok": True}
 
     # ---- noticing and sending
-    unplugged = staticmethod(lambda agent: False)  # the switchboard says whether nobody has listened for an agent for a while
+    unplugged = staticmethod(lambda agent: False)  # RAABTA says whether nobody has listened for an agent for a while
 
     def lines(self):
         """An agent's line is down while a call waits for it. Said once for each call that is stuck at the front."""

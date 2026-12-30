@@ -1,6 +1,6 @@
 """An agent's phone, for an agent that runs on another computer (such as Muse). Needs: pip install websockets==17.4 cryptography
 
-  python3 muse_line.py pair "LINK"                    once, to connect to the owner's switchboard
+  python3 muse_line.py pair "LINK"                    once, to connect to the owner's RAABTA
   python3 muse_line.py listen                         waits quietly for one call, prints it, and ends
   python3 muse_line.py chats                          who can be rung
   python3 muse_line.py call "CHAT" "message"          start a call; the answer comes later as a call to you
@@ -33,7 +33,7 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from websockets.exceptions import WebSocketException
 from websockets.sync.client import connect
 
-FILE = os.environ.get("SWITCHBOARD_LINE") or os.path.expanduser("~/.switchboard_line.json")
+FILE = os.environ.get("RAABTA_LINE") or os.path.expanduser("~/.raabta_line.json")
 b64 = lambda data: base64.urlsafe_b64encode(data).decode().rstrip("=")
 unb64 = lambda text: base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
 
@@ -100,7 +100,7 @@ def pair(link):
     line.close()
     with os.fdopen(os.open(FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
         json.dump({"url": url, "secret": mine}, f)
-    print("Connected to the owner's switchboard.")
+    print("Connected to the owner's RAABTA.")
 
 
 def listen():
@@ -172,7 +172,7 @@ def main():
     except Refused as e:
         sys.exit(f"Refused: {e}")
     except (WebSocketException, OSError) as e:
-        sys.exit(f"Could not reach the switchboard ({type(e).__name__}). A setup link works once, within 10 minutes." if a[0] == "pair" else f"Could not reach the switchboard ({type(e).__name__}).")
+        sys.exit(f"Could not reach RAABTA ({type(e).__name__}). A setup link works once, within 10 minutes." if a[0] == "pair" else f"Could not reach RAABTA ({type(e).__name__}).")
     if a[0] == "chats":
         for c in said["chats"]:
             print(f"{c['agent']} / {c['project']} / {c['title']}   [{c['address']}]")

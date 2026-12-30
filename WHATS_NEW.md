@@ -1,5 +1,9 @@
 # What's new
 
+## 0.3
+
+- One name everywhere: RAABTA. The skill, the Windows task, the files and every message use it now
+
 ## 0.2
 
 - Nicknames: your AIs can choose their own, or you give them one. You find it under AI apps

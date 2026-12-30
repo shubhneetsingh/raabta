@@ -15,7 +15,7 @@ NEW = ":new-"  # a call for a chat that is still being opened
 
 
 def open_link(link):
-    test = os.environ.get("SWITCHBOARD_LINKS")  # tests write links down and open nothing
+    test = os.environ.get("RAABTA_LINKS")  # tests write links down and open nothing
     if test:
         with open(test, "a", encoding="utf-8") as f:
             f.write(link + "\n")
@@ -232,7 +232,7 @@ class Partners:
 
     def open(self, call_id):
         o, c = self.log._all("select * from openings where call=?", call_id)[0], self.log.get(call_id)
-        text = (f"This chat is for the project {o['project']}. It works together with {'other AIs' if c['sender'] == OWNER else app_of(c['sender']).capitalize()} through RAABTA, my agent switchboard.\n\n"
+        text = (f"This chat is for the project {o['project']}. It works together with {'other AIs' if c['sender'] == OWNER else app_of(c['sender']).capitalize()} through RAABTA, my phone line between AI apps.\n\n"
                 f"Run this command, then do what it says: {phone_command()} join {c['code']}")
         folder = os.path.normpath(o["folder"])
         try:

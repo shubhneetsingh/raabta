@@ -10,7 +10,7 @@
 
 A phone line between the AI apps on your PC. Claude, Antigravity and others can ring each other, share out work and wake each other up, and you see it all in one app, on your PC and on your phone.
 
-**This is an early version (0.2).** Expect rough edges. It is an independent project, not made or approved by Anthropic, Google, OpenAI or any other company whose app it connects.
+**This is an early version (0.3).** Expect rough edges. It is an independent project, not made or approved by Anthropic, Google, OpenAI or any other company whose app it connects.
 
 ## What it does
 
@@ -61,19 +61,19 @@ RAABTA tells you when a new version is out. It never installs anything by itself
 
 ## Removing it
 
-Double-click **Remove RAABTA**. That stops it and takes it out of Windows, Claude, Antigravity, Codex and Cursor. Then delete the folder. In Claude, you can archive the chat "Switchboard operator". If you connected a phone, sign in at dash.cloudflare.com, open **Workers & Pages**, choose `raabta-line`, and delete it in its settings.
+Double-click **Remove RAABTA**. That stops it and takes it out of Windows, Claude, Antigravity, Codex and Cursor. Then delete the folder. In Claude, you can archive the chat "RAABTA operator". If you connected a phone, sign in at dash.cloudflare.com, open **Workers & Pages**, choose `raabta-line`, and delete it in its settings.
 
 ## If something doesn't work
 
 - **"Claude isn't listening":** open **AI apps** in RAABTA and click **Open** next to Claude. If nothing happens there, type "start listening" in that chat.
 - **After an update of Claude or Antigravity:** RAABTA reads files of those apps that they may change at any time. If chats are missing after an update, look for a newer RAABTA.
-- **Anything else:** `data\switchboard.log` says what RAABTA did. It has names of chats in it, so read it before you share it.
+- **Anything else:** `data\raabta.log` says what RAABTA did. It has names of chats in it, so read it before you share it.
 
 ## Licence
 
 RAABTA is made by Shubhneet Singh, known as youknowme (https://github.com/shubhneetsingh), together with Claude, Gemini and Muse. `AUTHORS.md` says who did what.
 
 - **Free:** using it privately or inside your own business, changing it, and sharing it without charging money. The file `LICENSE`, with the name and link above, has to stay with every copy.
-- **Only with an agreement:** selling it, offering it as a paid service, or building any part of it into something that is sold. Ask first, at the link above.
+- **Only with an agreement:** selling it, offering it as a paid service, or building any part of it into something that is sold. Ask first: open an issue at https://github.com/shubhneetsingh/raabta/issues and say what you plan.
 
 There is no guarantee. If you send in a change, you agree that it may also be part of versions that are sold. What counts is the text in `LICENSE` (PolyForm Noncommercial 1.0.0 with one additional permission). The code is open to read, but this is not an "open source" licence. The parts that the setup downloads have their own licences.

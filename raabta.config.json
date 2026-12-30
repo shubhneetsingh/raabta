@@ -2,13 +2,13 @@
   "port": 47600,
   "workspace": "playground",
   "left_out": [],
-  "never": ["switchboard operator"],
+  "never": ["raabta operator"],
   "operator": "",
   "let_in": [],
   "updates": "shubhneetsingh/raabta",
   "agents": {
     "claude": { "connector": "chat", "model": "sonnet", "max_usd_per_wake": 0.5,
-      "app": "shell:AppsFolder\\Claude_pzs8sxrjxfjjc!Claude", "help": "open the chat Switchboard operator in the Claude app" },
+      "app": "shell:AppsFolder\\Claude_pzs8sxrjxfjjc!Claude", "help": "open the chat RAABTA operator in the Claude app" },
     "antigravity": { "connector": "sidecar", "model": "flash",
       "app": "%LOCALAPPDATA%/Programs/antigravity/Antigravity.exe" },
     "muse": { "connector": "relay", "off": true }

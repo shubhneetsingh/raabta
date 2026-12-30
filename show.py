@@ -30,7 +30,7 @@ HIDDEN, NORMAL, LOW = getattr(subprocess, "CREATE_NO_WINDOW", 0), 0x20, 0x4000  
 NAME = re.compile(r"(?<![\w/\\:.-])((?:[\w.()-]+[/\\])*[\w()-][\w.()-]*\.(?:" + "|".join(KINDS) + r"))(?!\w)", re.I)
 
 
-SAFE = lambda path: True  # the switchboard says which folders count as the owner's work; nothing outside them is shown
+SAFE = lambda path: True  # RAABTA says which folders count as the owner's work; nothing outside them is shown
 
 
 def mentions(text):

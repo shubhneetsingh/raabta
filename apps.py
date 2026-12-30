@@ -9,7 +9,7 @@ from app_settings import KNOWN, PROGRAM, PYTHON, Settings
 from core import HERE, OWNER, CallError, app_of
 
 NAME = re.compile(r"[a-z][a-z0-9-]{1,19}")
-RESERVED = {OWNER, "you", "switchboard", "agent", "main"}
+RESERVED = {OWNER, "you", "raabta", "agent", "main"}
 ASK_AGAIN = 3600  # seconds before an app that was turned down may ask once more
 
 
@@ -95,7 +95,7 @@ class Apps:
             state = self.state(name)["state"]
             if action == "app_ok" and state == "asking":
                 self.let_in(name)
-            elif action == "app_add":  # the owner's tap is the OK, and the switchboard does the setting up
+            elif action == "app_add":  # the owner's tap is the OK, and RAABTA does the setting up
                 if name not in KNOWN:
                     raise CallError("that app can't be added this way; use the setup message on your PC")
                 if not self.settings.found(name):
@@ -109,7 +109,7 @@ class Apps:
                 self.switch(name, False)
             elif action == "app_on" and name in self.off():
                 skill = {"claude": ".claude/skills", "antigravity": ".gemini/config/skills"}.get(name)
-                if skill and not os.path.exists(os.path.join(self.log.book.home, skill, "switchboard/SKILL.md")):
+                if skill and not os.path.exists(os.path.join(self.log.book.home, skill, "raabta/SKILL.md")):
                     raise CallError(f'install {name.capitalize()} on your PC and open it once. Then start "Set up RAABTA" there again: it connects it')
                 self.switch(name, True)
                 self.plugged(name)
@@ -155,7 +155,7 @@ class Apps:
             try:
                 self.settings.remove(name)
             except (CallError, OSError) as e:  # harmless: without its key the entry can't do anything
-                self.say(f"{name}: its settings still hold the switchboard entry: {e}")
+                self.say(f"{name}: its settings still hold the RAABTA entry: {e}")
 
     def due(self):
         return [(f"join {r['name']} {r['at']}", "An AI app wants to join") for r in self.asking()]
@@ -221,7 +221,7 @@ class Apps:
 
     def words(self, call):
         code, name = call["code"], self.log.name
-        lines = [f"[Agent Switchboard] Call {call['id']} from {name(call['sender'])}. Its code is {code}."]
+        lines = [f"[RAABTA] Call {call['id']} from {name(call['sender'])}. Its code is {code}."]
         if call["sender"] != OWNER:
             lines.append("The caller is another agent, not the owner.")
         lines.append(f"\nMessage:\n{call['message']}\n")

@@ -37,8 +37,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def send(path, body=None, key="", timeout=30):
-    with open(os.path.join(HERE, "switchboard.config.json"), encoding="utf-8") as f:
-        port = int(os.environ.get("SWITCHBOARD_PORT") or json.load(f)["port"])
+    with open(os.path.join(HERE, "raabta.config.json"), encoding="utf-8") as f:
+        port = int(os.environ.get("RAABTA_PORT") or json.load(f)["port"])
     if body is not None:  # one number for all tries, so that a second one is not taken for a new request
         body = {**body, "req": uuid.uuid4().hex}
     req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", None if body is None else json.dumps(body).encode(),
@@ -54,7 +54,7 @@ def send(path, body=None, key="", timeout=30):
             off = isinstance(getattr(e, "reason", e), ConnectionRefusedError)
         if left:
             time.sleep(3)
-    sys.exit("The switchboard is not running." if off else "The switchboard is very slow right now, but it is running. What you asked for has probably gone through, so don't send it again in other words. "
+    sys.exit("RAABTA is not running." if off else "RAABTA is very slow right now, but it is running. What you asked for has probably gone through, so don't send it again in other words. "
              "Go on with something else. If you have to be sure, run exactly the same command again in a few minutes")
 
 
@@ -88,7 +88,7 @@ def board_request(a):
 
 
 def key_of(agent):
-    with open(os.path.join(os.environ.get("SWITCHBOARD_DATA") or os.path.join(HERE, "data"), f"{agent}.key")) as f:
+    with open(os.path.join(os.environ.get("RAABTA_DATA") or os.path.join(HERE, "data"), f"{agent}.key")) as f:
         return f.read().strip()
 
 

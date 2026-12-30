@@ -1,6 +1,6 @@
 """Questions an AI asks only in its own chat on the PC. They go to the owner's phone too, and the answer rings that chat back.
 
-A question sent through the switchboard is often repeated in the chat. Once the owner has typed there, it is closed here as well.
+A question sent through RAABTA is often repeated in the chat. Once the owner has typed there, it is closed here as well.
 
 Reads the last lines of the transcripts both apps keep on this PC. It never changes them and uses no AI.
 
@@ -19,7 +19,7 @@ from show import mentions
 TAIL = 1_500_000  # bytes; enough for the end of a turn
 BACK = 20_000_000  # bytes: how far a first look for a typed answer goes back
 WAIT = 60  # seconds: an owner who is sitting there answers in the chat
-RECENT = 24 * 3600  # only chats that used the switchboard lately
+RECENT = 24 * 3600  # only chats that used RAABTA lately
 RUNNING, UNKNOWN = "running", "unknown"
 QUIET = ("Agent", "Task", "AskUserQuestion", "Monitor")  # these can take long without a line that they started
 WISH = {"Bash": "Run a command", "PowerShell": "Run a command", "Write": "Write a file", "Edit": "Change a file", "NotebookEdit": "Change a file", "Read": "Read a file", "WebFetch": "Open a web page", "ExitPlanMode": "Show you its plan"}
@@ -69,7 +69,7 @@ def last_question(text):
 YES = r"(?:yes|ok(?:ay)?|answer|approval|confirmation|go-ahead)"
 HERE = r"(?:here|in (?:this|my own|my) chat)"
 TYPED = re.compile(rf"\btype\b[^.!?\n]{{0,20}}\b{YES}\b[^.!?\n]{{0,40}}\b{HERE}\b|\b{YES}\b[^.!?\n]{{0,30}}\btyped\b[^.!?\n]{{0,20}}\b{HERE}\b", re.I)  # only the owner's own words in that chat count for this step
-ELSE = re.compile(r"^[^.!?\n]*\bor\b[^.!?\n]{0,30}\b(?:switchboard|phone|app)\b", re.I)  # "here or in the switchboard": a button counts as well
+ELSE = re.compile(r"^[^.!?\n]*\bor\b[^.!?\n]{0,30}\b(?:raabta|phone|app)\b", re.I)  # "here or in RAABTA": a button counts as well
 
 
 def claude(all_rows):
@@ -392,7 +392,7 @@ class Asked(threading.Thread):
         return False
 
     def close_typed(self):
-        """Questions sent through the switchboard that the owner answered in the chat itself."""
+        """Questions sent through RAABTA that the owner answered in the chat itself."""
         log = self.log
         waiting = log._all("select * from calls where receiver=? and state='waiting_for_owner' and id not in (select call from asked)", OWNER)
         self.marks = {c["id"]: self.marks[c["id"]] for c in waiting if c["id"] in self.marks}
@@ -561,7 +561,7 @@ class Asked(threading.Thread):
         if not question or key in known or not WAIT <= now - ended < RECENT / 2:
             return
         if log._all("select 1 from calls where sender=? and receiver=? and (state='waiting_for_owner' or created>=?) and id not in (select call from asked)", who, OWNER, started or ended - 1800):
-            return  # it asked through the switchboard as well
+            return  # it asked through RAABTA as well
         c = log.ring(who, OWNER, question + (f"\n\n{about}" if about else ""), plain=True)
         log.db.execute("insert into asked values (?,?,?,?,?)", (c["id"], who, key, json.dumps(choices), 2 if there == "typed" else int(there)))
         self.say(f"call {c['id']}: {app_of(who)} asked something in its own chat, sent to you")

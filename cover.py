@@ -1,5 +1,5 @@
 """When a chat goes silent, for example because its usage ran out, the owner can give its work to its partner in the other app.
-Everything is kept in the call list, so nothing is lost if the PC or the switchboard restarts. No AI."""
+Everything is kept in the call list, so nothing is lost if the PC or RAABTA restarts. No AI."""
 import re
 import time
 
@@ -29,7 +29,7 @@ class Cover:
     def __init__(self, log, say=lambda text: None):
         self.log, self.say, self.started = log, say, log.now()
         self.at = {}  # when each call was found silent
-        self.unplugged = lambda agent: False  # the switchboard says whether nobody has listened for an app for a while
+        self.unplugged = lambda agent: False  # RAABTA says whether nobody has listened for an app for a while
         log.db.execute("create table if not exists covers (call integer primary key, away text, by text, since real, back real)")
 
     # ---- noticing

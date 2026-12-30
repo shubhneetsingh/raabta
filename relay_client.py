@@ -44,7 +44,7 @@ class Locks:
             raise ValueError("bad secret")
 
         def derive(use):
-            return HKDF(hashes.SHA256(), 32, b"", b"switchboard " + use).derive(raw)
+            return HKDF(hashes.SHA256(), 32, b"", b"switchboard " + use).derive(raw)  # an inner word of the lock, never shown. Changing it would cut off every paired phone
         self.token = b64(derive(b"relay token"))  # shown to the relay; says nothing about the other two
         self.hash = hashlib.sha256(self.token.encode()).hexdigest()
         self.to_pc, self.to_phone = AESGCM(derive(b"phone to pc")), AESGCM(derive(b"pc to phone"))
@@ -75,7 +75,7 @@ class Relay(threading.Thread):
             log.db.executescript(SCHEMA)
             if not any(r["name"] == "agent" for r in log.db.execute("pragma table_info(phones)")):
                 log.db.execute("alter table phones add column agent text")
-        self.agent_act = self.agent_call = None  # set by the switchboard: what an agent may do, and its next call
+        self.agent_act = self.agent_call = None  # set by RAABTA: what an agent may do, and its next call
         self.pieces = None  # and gives the pieces of a file, for the owner's phone only
         self.flow = collections.deque()  # files on their way: one piece at a time, so that nothing else has to wait
         self.listening = set()  # agents' devices that are waiting for a call right now

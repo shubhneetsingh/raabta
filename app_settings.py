@@ -1,4 +1,4 @@
-"""Writes the switchboard's entry into an AI app's own MCP settings, and takes it out again. It changes nothing else: if a file
+"""Writes RAABTA's entry into an AI app's own MCP settings, and takes it out again. It changes nothing else: if a file
 can't be read, or anything besides our entry would change, it stops. Formats from the apps' own documentation. No AI."""
 import json
 import os
@@ -9,7 +9,7 @@ import tomllib
 
 from core import HERE, CallError
 
-PROGRAM = HERE.replace("\\", "/") + "/connectors/switchboard_mcp.py"
+PROGRAM = HERE.replace("\\", "/") + "/connectors/raabta_mcp.py"
 PYTHON = re.sub(r"pythonw\.exe$", "python.exe", sys.executable, flags=re.I).replace("\\", "/")
 KNOWN = {"cursor": (".cursor", "mcp.json"), "codex": (".codex", "config.toml")}  # folder in the home folder, settings file
 
@@ -56,22 +56,22 @@ class Settings:
         """Everything in the file except our entry, to check that nothing else changes."""
         key = "mcp_servers" if name == "codex" else "mcpServers"
         rest = {k: v for k, v in data.items() if k != key}
-        others = {k: v for k, v in self.servers(name, data).items() if k != "switchboard"}
+        others = {k: v for k, v in self.servers(name, data).items() if k != "raabta"}
         return rest, others
 
     def ours(self, entry):
-        return isinstance(entry, dict) and any(str(a).replace("\\", "/").endswith("/connectors/switchboard_mcp.py") for a in entry.get("args") or [])
+        return isinstance(entry, dict) and any(str(a).replace("\\", "/").endswith("/connectors/raabta_mcp.py") for a in entry.get("args") or [])
 
     # ---- changing
     def block(self, name, end="\n"):
-        return end.join([f"[mcp_servers.switchboard]", f"command = {json.dumps(PYTHON)}", f"args = {json.dumps([PROGRAM, '--app', name])}", ""])
+        return end.join([f"[mcp_servers.raabta]", f"command = {json.dumps(PYTHON)}", f"args = {json.dumps([PROGRAM, '--app', name])}", ""])
 
     def add(self, name):
         before, text, data = self.read(name)
         entry = {"command": PYTHON, "args": [PROGRAM, "--app", name]}
-        old = self.servers(name, data).get("switchboard")
+        old = self.servers(name, data).get("raabta")
         if old is not None and not self.ours(old):
-            raise CallError(f"{name.capitalize()} already has another server called switchboard, so nothing was changed")
+            raise CallError(f"{name.capitalize()} already has another server called raabta, so nothing was changed")
         if old is not None and old.get("command") == PYTHON and old.get("args") == entry["args"]:
             return
         if name == "codex":
@@ -80,18 +80,18 @@ class Settings:
             end = "\r\n" if "\r\n" in text else "\n"
             text = text + (end if text and not text.endswith("\n") else "") + (end if text.strip() else "") + self.block(name, end)
         else:
-            text = json.dumps({**data, "mcpServers": {**self.servers(name, data), "switchboard": {"type": "stdio", **entry}}}, indent=2, ensure_ascii=False) + "\n"
+            text = json.dumps({**data, "mcpServers": {**self.servers(name, data), "raabta": {"type": "stdio", **entry}}}, indent=2, ensure_ascii=False) + "\n"
         self.write(name, before, text, data, True)
 
     def remove(self, name):
         """Takes our entry out. False if there is something of ours that has to be taken out by hand."""
         before, text, data = self.read(name)
-        if not self.ours(self.servers(name, data).get("switchboard")):
+        if not self.ours(self.servers(name, data).get("raabta")):
             return True
         if name == "codex":
             text = self.cut(name, text)
         else:
-            text = json.dumps({**data, "mcpServers": {k: v for k, v in data["mcpServers"].items() if k != "switchboard"}}, indent=2, ensure_ascii=False) + "\n"
+            text = json.dumps({**data, "mcpServers": {k: v for k, v in data["mcpServers"].items() if k != "raabta"}}, indent=2, ensure_ascii=False) + "\n"
         self.write(name, before, text, data, False)
         return True
 
@@ -106,7 +106,7 @@ class Settings:
 
     def write(self, name, before, text, data, added):
         after = self.parse(name, text)
-        if self.without(name, after) != self.without(name, data) or ("switchboard" in self.servers(name, after)) != added:
+        if self.without(name, after) != self.without(name, data) or ("raabta" in self.servers(name, after)) != added:
             raise CallError(self.stop(name))
         path = self.path(name)
         if before is not None:
@@ -115,7 +115,7 @@ class Settings:
                 f.write(before.encode())
         if self.read(name)[0] != before:
             raise CallError(f"{name.capitalize()} changed its settings at the same moment. Try again")
-        temp = path + ".switchboard"
+        temp = path + ".raabta"
         with open(temp, "wb") as f:
             f.write(text.encode())
         os.replace(temp, path)

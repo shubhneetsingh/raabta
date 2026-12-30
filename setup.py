@@ -19,7 +19,7 @@ import urllib.error
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-MARK = "[Agent Switchboard]"  # in our own skill, so that somebody else's is never replaced
+MARK = "[RAABTA]"  # in our own skill, so that somebody else's is never replaced
 
 
 class Stop(Exception):
@@ -47,7 +47,7 @@ def read(path):
 class Setup:
     def __init__(self, home=None, run=quiet, say=print):
         self.home, self.run, self.say = home or os.path.expanduser("~"), run, say
-        self.data = os.environ.get("SWITCHBOARD_DATA") or os.path.join(HERE, "data")
+        self.data = os.environ.get("RAABTA_DATA") or os.path.join(HERE, "data")
 
     # ---- 1. this PC
     def python(self):
@@ -98,13 +98,13 @@ class Setup:
 
     # ---- 3. the AI apps
     def skill(self, folder):
-        path = os.path.join(self.home, folder, "switchboard/SKILL.md")
+        path = os.path.join(self.home, folder, "raabta/SKILL.md")
         old = read(path)
         if old and MARK not in old:
-            self.say(f"There is another skill called switchboard in {folder}, so RAABTA's was not added.")
+            self.say(f"There is another skill called raabta in {folder}, so RAABTA's was not added.")
             return
         from core import phone_command
-        write(path, read(os.path.join(HERE, "skill/switchboard/SKILL.md")).replace("{{PHONE}}", phone_command()))
+        write(path, read(os.path.join(HERE, "skill/raabta/SKILL.md")).replace("{{PHONE}}", phone_command()))
 
     def claude(self):
         self.skill(".claude/skills")
@@ -121,9 +121,9 @@ class Setup:
         # on Windows, Antigravity wants the whole line. No sign that could add a second command to it is let through
         self.rule = "regex:" + re.sub(r"([.()\[\]{}+*?^$|])", r"\\\1", phone_command()) + r"( [^;&|<>`$(){}\r\n]*)?"
         os.makedirs(room, exist_ok=True)
-        path = os.path.join(self.home, ".gemini/config/sidecars/switchboard/sidecar.json")
+        path = os.path.join(self.home, ".gemini/config/sidecars/raabta/sidecar.json")
         if read(path) and "antigravity_sidecar.py" not in read(path):
-            self.say("Antigravity has another helper called switchboard, so RAABTA's was not added.")
+            self.say("Antigravity has another helper called raabta, so RAABTA's was not added.")
             return
         write(path, json.dumps({
             "command": re.sub(r"pythonw\.exe$", "python.exe", sys.executable, flags=re.I).replace("\\", "/"), "args": [here + "/connectors/antigravity_sidecar.py"],
@@ -133,7 +133,7 @@ class Setup:
     # ---- 4. starting
     def port(self):
         from core import load_config
-        return int(os.environ.get("SWITCHBOARD_PORT") or load_config()["port"])
+        return int(os.environ.get("RAABTA_PORT") or load_config()["port"])
 
     def up(self):
         try:
@@ -159,7 +159,7 @@ class Setup:
             if self.up() and self.ours():
                 return
             time.sleep(1)
-        raise Stop(f"RAABTA was set up but did not start. What went wrong is written in {os.path.join(self.data, 'switchboard.log')}")
+        raise Stop(f"RAABTA was set up but did not start. What went wrong is written in {os.path.join(self.data, 'raabta.log')}")
 
     # ---- all of it
     def install(self):
@@ -190,7 +190,7 @@ class Setup:
 
     def remove(self):
         self.run("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", os.path.join(HERE, "autostart.ps1"), "-Remove")
-        for folder, name, sign in ((".claude/skills/switchboard", "SKILL.md", MARK), (".gemini/config/skills/switchboard", "SKILL.md", MARK), (".gemini/config/sidecars/switchboard", "sidecar.json", "antigravity_sidecar.py")):
+        for folder, name, sign in ((".claude/skills/raabta", "SKILL.md", MARK), (".gemini/config/skills/raabta", "SKILL.md", MARK), (".gemini/config/sidecars/raabta", "sidecar.json", "antigravity_sidecar.py")):
             path = os.path.join(self.home, folder)
             if sign in read(os.path.join(path, name)):
                 os.remove(os.path.join(path, name))
@@ -203,9 +203,9 @@ class Setup:
             except Exception:
                 done = False
             if not done:
-                self.say(f"In the MCP settings of {name.capitalize()}, please take out RAABTA's entry yourself. It is called switchboard.")
+                self.say(f"In the MCP settings of {name.capitalize()}, please take out RAABTA's entry yourself. It is called raabta.")
         self.say(f"RAABTA is stopped and taken out of Windows, Claude and Antigravity.\nYour calls and settings are still in {self.data}. Delete the RAABTA folder if you don't need them any more.\n"
-                 'In Claude, you can archive the chat "Switchboard operator". Your phone\'s line: on dash.cloudflare.com, under Workers & Pages, delete "raabta-line".')
+                 'In Claude, you can archive the chat "RAABTA operator". Your phone\'s line: on dash.cloudflare.com, under Workers & Pages, delete "raabta-line".')
 
 
 def main():

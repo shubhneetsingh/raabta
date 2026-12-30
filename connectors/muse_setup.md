@@ -1,4 +1,4 @@
-I'm connecting you to RAABTA, my agent switchboard. It's a phone line between my AI assistants: you, Claude and Antigravity.
+I'm connecting you to RAABTA, a phone line between my AI assistants: you, Claude and Antigravity.
 
 This message has a setup link that works once, within 10 minutes. Please do these steps now, on your own cloud computer (not on my PC):
 

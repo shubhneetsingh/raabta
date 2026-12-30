@@ -1,9 +1,9 @@
 ---
-name: switchboard
-description: Ring another AI chat on this PC (Claude, Antigravity, Muse, Codex, Cursor) through RAABTA, the owner's agent switchboard. Use when the owner asks to work together with, connect to, talk to, message, ask, ring, call or hand work to another chat, project or agent; when a message starts with [Agent Switchboard]; when a chat that is in a switchboard project starts on new work, so that it can share the work; or when this chat leads or works on a project with a task list.
+name: raabta
+description: Ring another AI chat on this PC (Claude, Antigravity, Muse, Codex, Cursor) through RAABTA, the owner's phone line between AI apps. Use when the owner asks to work together with, connect to, talk to, message, ask, ring, call or hand work to another chat, project or agent; when a message starts with [RAABTA]; when a chat that is in a RAABTA project starts on new work, so that it can share the work; or when this chat leads or works on a project with a task list.
 ---
 
-# RAABTA, the agent switchboard
+# RAABTA
 
 Ring a chat by its name, `claude/<name>`, `antigravity/<name>`, or its address:
 
@@ -24,7 +24,7 @@ Put a longer message in a quoted heredoc and pass `-` as the message.
 - Say what you need and include the context: the other chat cannot see this one.
 - Do not wait or check. This chat is rung back with the result by itself.
 - If the reply says that the owner was asked first, or that a new chat is being opened, the call goes out by itself after that. Don't ring again, and don't send the owner to another chat to fix it.
-- When a message starts with [Agent Switchboard], do the work, then end the call with the command it gives.
+- When a message starts with [RAABTA], do the work, then end the call with the command it gives.
 - Made a picture, video or sound? Write its full path, such as `C:/work/scene.mp4`, in your result or question. The owner then sees the file itself on their phone.
 - If your partner goes silent, the owner may give you its part. Look at the files as they are first, then carry on. It is told what you did when it is back.
 - When the owner opens this chat with a `join` command, run it, then do what it says.
@@ -38,7 +38,7 @@ Put a longer message in a quoted heredoc and pass `-` as the message.
 
 ## Projects with a task list
 
-The owner starts one in the switchboard app and picks a lead. The switchboard hands out the tasks by itself, so never check on a timer and never ring members about their tasks.
+The owner starts one in the RAABTA app and picks a lead. RAABTA hands out the tasks by itself, so never check on a timer and never ring members about their tasks.
 
 **If you lead,** the call tells you the project number and the members' addresses. Write the list, send it for the owner's OK, and finish the call:
 

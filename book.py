@@ -26,10 +26,10 @@ class Book:
         self.agents, self.main = cfg["agents"], main  # main(agent) is the chat id behind that agent's main line
         self.reachable = lambda agent: cfg["agents"].get(agent, {}).get("connector") != "relay"  # an agent outside this PC counts once it is paired
         self.left_out = [w.lower() for w in cfg.get("left_out", [])]
-        self.never = [w.lower() for w in cfg.get("never", [])]  # the switchboard's own helpers: not even offered
+        self.never = [w.lower() for w in cfg.get("never", [])]  # RAABTA's own helpers: not even offered
         self.let_in, self.kept_out = set(cfg.get("let_in", [])), set()  # single chats, by address, that the owner chose; this goes before left_out. Side chats stay out
         self.operator = lambda: cfg.get("operator")  # the chat that passes calls on is a helper too, whatever it is called
-        self.home = home or os.environ.get("SWITCHBOARD_HOME") or os.path.expanduser("~")
+        self.home = home or os.environ.get("RAABTA_HOME") or os.path.expanduser("~")
         self.lock, self.read_at, self.all, self.problem = threading.Lock(), 0, [], {}
 
     # ---- reading the apps' own lists

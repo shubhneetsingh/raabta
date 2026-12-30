@@ -1,5 +1,5 @@
-"""Calls at a set time: the switchboard rings an AI of a project by itself, for example every day at nine. The owner sets them in the app, or asks Muse to.
-With a check, such as "is this website up", the switchboard looks for itself and rings the AI only when something is wrong. No AI."""
+"""Calls at a set time: RAABTA rings an AI of a project by itself, for example every day at nine. The owner sets them in the app, or asks Muse to.
+With a check, such as "is this website up", RAABTA looks for itself and rings the AI only when something is wrong. No AI."""
 import json
 import re
 import threading
@@ -168,7 +168,7 @@ class Plans:
 
     def ring(self, p, now, found=""):
         log, late = self.log, now - p["next"] > LATE and not p["test"]
-        why = f"The switchboard checked by itself and found: {found}. You are not rung about it again until it was well in between." if found else \
+        why = f"RAABTA checked by itself and found: {found}. You are not rung about it again until it was well in between." if found else \
             f"This call was planned: {when.say(p['rule'])}." + (f" It was due on {time.strftime('%d %B at %H:%M', time.localtime(p['next']))}, but the PC was off or the work was stopped, so it comes now, once." if late else "")
         c = log.ring(p["by"], p["who"], f"{p['text']}\n\n({why})", work=p["work"])
         log.db.execute("update plans set call=? where id=?", (c["id"], p["id"]))

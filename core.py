@@ -12,11 +12,11 @@ import rules
 from hide import hide
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-VERSION = "0.2"
+VERSION = "0.3"
 OWNER = "owner"
 STOP = re.compile(r"\b(?:stop|pause|cancel|roko|ruko|rok do|band kar\w*)\b", re.I)  # an order to stop never waits, in English or Hinglish
 GIVEN = "The owner gave this step to Antigravity"
-ADDED = re.compile(r"\n\n(?:About working together on |What the owner decided since your last call:)")  # what the switchboard itself puts under a message
+ADDED = re.compile(r"\n\n(?:About working together on |What the owner decided since your last call:)")  # what RAABTA itself puts under a message
 SCHEMA = """
 create table if not exists calls (
   id integer primary key, task integer, kind text, sender text, receiver text, message text, code text unique,
@@ -30,7 +30,7 @@ create table if not exists settings (name text primary key, value text);
 
 
 class CallError(Exception):
-    """A request the switchboard refuses, with a reason that is safe to show."""
+    """A request RAABTA refuses, with a reason that is safe to show."""
 
 
 def urgent(call):
@@ -41,7 +41,7 @@ def urgent(call):
 
 def settings_path():
     """What belongs to this owner only. It stays with the calls, never in the program itself."""
-    return os.path.join(os.environ.get("SWITCHBOARD_DATA") or os.path.join(HERE, "data"), "settings.json")
+    return os.path.join(os.environ.get("RAABTA_DATA") or os.path.join(HERE, "data"), "settings.json")
 
 
 def over(base, own):
@@ -67,7 +67,7 @@ def keep_settings(**new):
 
 
 def load_config():
-    with open(os.path.join(HERE, "switchboard.config.json"), encoding="utf-8") as f:
+    with open(os.path.join(HERE, "raabta.config.json"), encoding="utf-8") as f:
         return over(json.load(f), own_settings())
 
 
@@ -81,7 +81,7 @@ class CallLog:
         self.cfg, self.limits, self.now = config, config["limits"], now
         self.rule = rule or rules.should_call_owner
         self.lock = threading.RLock()
-        self.partners = None  # the switchboard adds which chats belong together
+        self.partners = None  # RAABTA adds which chats belong together
         self.works = None  # and the owner's projects
         self.gate = None  # and who may use the line
         self.show = None  # pictures and videos for the app
@@ -525,7 +525,7 @@ def prompt(call, auto_hang_up, name=lambda address: address, answered=False, ope
     """What the woken agent reads. A call passed on by the operator chat, or taken by a listener, is already answered."""
     phone = phone or phone_command()
     code = call["code"]
-    lines = [f"[Agent Switchboard] Call {call['id']} from {name(call['sender'])} (task {call['task']})."]
+    lines = [f"[RAABTA] Call {call['id']} from {name(call['sender'])} (task {call['task']})."]
     if call["sender"] != OWNER:
         lines.append("The caller is another agent, not the owner.")
     if app_of(call["sender"]) == "muse":
@@ -552,13 +552,13 @@ def prompt(call, auto_hang_up, name=lambda address: address, answered=False, ope
         lines.append("This is the result of a call made earlier. Continue the task only if something is left to do.")
         lines.append("If the next step belongs to what the owner already asked for, just do it; don't ask for a go-ahead.")
         if call["sender"] == OWNER:
-            lines.append("The owner said this in their own switchboard app. Don't ask the same thing there again.")
+            lines.append("The owner said this in their own RAABTA app. Don't ask the same thing there again.")
     lines.append(
         f'To ring another agent: {phone} ring {code} "<agent or chat name>" "<message>"\n'
         f'To see which chats can be rung: {phone} chats\n'
         f'To find something in old calls: {phone} {"call search" if "muse_line" in phone else "search"} "<words>"\n'
         f'Only if the owner really has to decide something: {phone} ask_owner {code} "<question> || <answer 1> || <answer 2>" (this reaches their phone; a question only in this chat may not be seen)\n{PLAIN}\n'
-        f'What they say comes back through the switchboard. If a step is one where you only accept a yes typed in your own chat, ask it just once, like this: {phone} ask_owner {code} "<question> || {THERE}". Say in the question exactly what would change. Their phone then shows where to type it, or lets them give the step to Antigravity, instead of a button that does not count.\n'
+        f'What they say comes back through RAABTA. If a step is one where you only accept a yes typed in your own chat, ask it just once, like this: {phone} ask_owner {code} "<question> || {THERE}". Say in the question exactly what would change. Their phone then shows where to type it, or lets them give the step to Antigravity, instead of a button that does not count.\n'
         + ("This is a task, so keep the call open until it is really done. If you ring or ask someone, just end your turn: you are woken with "
            f"the answer and then carry on.\nIf the work is long, run this at least every 45 minutes: {phone} working {code} \"<what you are doing>\"\n"
            f"If you cannot do it: {phone} failed {code} \"<why>\"" if call["kind"] == "task" else

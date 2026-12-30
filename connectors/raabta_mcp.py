@@ -1,6 +1,6 @@
-"""Connects an AI app on this PC to the Agent Switchboard through MCP. The app starts it by itself; it uses no AI.
+"""Connects an AI app on this PC to RAABTA through MCP. The app starts it by itself; it uses no AI.
 
-  python switchboard_mcp.py --app cursor
+  python raabta_mcp.py --app cursor
 """
 import json
 import os
@@ -14,7 +14,7 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 from phone import board_request  # noqa: E402
 
-WAIT = float(os.environ.get("SWITCHBOARD_WAIT") or 40)  # seconds; many apps give up on a tool after 60
+WAIT = float(os.environ.get("RAABTA_WAIT") or 40)  # seconds; many apps give up on a tool after 60
 VERSIONS = ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25")
 ABOUT = """A phone line between the owner's AI apps. Use it when the owner asks you to message, ask or hand work to another AI chat, or to check your calls.
 - This app can't be woken by a call. When the owner says something like "check your calls", use my_calls.
@@ -30,7 +30,7 @@ def tool(name, about, required=(), **fields):
 
 
 TOOLS = [
-    tool("connect", "Joins RAABTA, the owner's agent switchboard, or tells whether this app is already in. The owner has to agree the first time."),
+    tool("connect", "Joins RAABTA, the owner's phone line between AI apps, or tells whether this app is already in. The owner has to agree the first time."),
     tool("chats", "Lists the AI chats that can be rung, with their addresses.", words={**TEXT, "description": "Only chats that contain these words"}),
     tool("search", "Finds old calls of this app and of its projects.", ("words",), words=TEXT),
     tool("call", "Rings another AI chat, or the owner. Waits a short while for the result.", ("to", "message"),
@@ -52,7 +52,7 @@ class Refused(Exception):
 
 
 def data():
-    return os.environ.get("SWITCHBOARD_DATA") or os.path.join(HERE, "data")
+    return os.environ.get("RAABTA_DATA") or os.path.join(HERE, "data")
 
 
 def key_of(app):
@@ -64,10 +64,10 @@ def key_of(app):
 
 
 def ask(app, action, **body):
-    """One request to the switchboard on this PC."""
+    """One request to RAABTA on this PC."""
     key = key_of(app)
-    with open(os.path.join(HERE, "switchboard.config.json"), encoding="utf-8") as f:
-        port = int(os.environ.get("SWITCHBOARD_PORT") or json.load(f)["port"])
+    with open(os.path.join(HERE, "raabta.config.json"), encoding="utf-8") as f:
+        port = int(os.environ.get("RAABTA_PORT") or json.load(f)["port"])
     req = urllib.request.Request(f"http://127.0.0.1:{port}/mcp", json.dumps({**body, "app": app, "action": action}).encode(),
                                  {"Content-Type": "application/json", "X-Key": key})
     try:
@@ -78,11 +78,11 @@ def ask(app, action, **body):
             return ask(app, action, **body)
         raise Refused("This app is not connected yet. Use the connect tool first." if e.code == 403 else "Refused: " + json.load(e)["error"])
     except OSError:
-        raise Refused("The switchboard is not running. It restarts by itself within 2 minutes.")
+        raise Refused("RAABTA is not running. It restarts by itself within 2 minutes.")
 
 
 def hello(app):
-    """Tells the switchboard that the app has started this program, so the owner can see that it works."""
+    """Tells RAABTA that the app has started this program, so the owner can see that it works."""
     try:
         ask(app, "hello")
     except (Refused, SystemExit):
@@ -107,7 +107,7 @@ def run(app, name, a):
         while True:
             state = ask(app, "connect")["state"]
             if state == "in":
-                return f"Connected. This app is on the switchboard as {app}."
+                return f"Connected. This app is on RAABTA as {app}."
             if state == "no":
                 return "The owner said no. Don't ask again unless they tell you to."
             if time.time() > end:
@@ -149,7 +149,7 @@ def answer(app, m):
         threading.Thread(target=hello, args=(app,), daemon=True).start()
         want = p.get("protocolVersion")
         return {"protocolVersion": want if want in VERSIONS else VERSIONS[2], "capabilities": {"tools": {}},
-                "serverInfo": {"name": "agent-switchboard", "version": "1.0.0"}, "instructions": ABOUT}
+                "serverInfo": {"name": "raabta", "version": "1.0.0"}, "instructions": ABOUT}
     if method == "ping":
         return {}
     if method == "tools/list":

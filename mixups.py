@@ -35,11 +35,11 @@ def says(text, name, exact=False):
 
 
 def named(text, w):
-    """Whether a text is about this project. Every AI names the switchboard and its folder when it uses it, so its own project counts only in front: "RAABTA: ..."."""
+    """Whether a text is about this project. Every AI names RAABTA and its folder when it uses it, so its own project counts only in front: "RAABTA: ..."."""
     if not w["folder"] or os.path.normcase(os.path.abspath(w["folder"])) != os.path.normcase(HERE):
         return says(text, w["name"])
     front = re.match(r"[^:\n]{1,60}:(?=\s)", str(text).strip())
-    return bool(front) and any(says(front[0], x) for x in (w["name"], "Agent Switchboard", "DAEMON"))  # the older names
+    return bool(front) and any(says(front[0], x) for x in (w["name"], "RAABTA", os.path.basename(HERE)))
 
 
 class Mixups:
@@ -87,10 +87,10 @@ class Mixups:
         right = " or ".join(f'"{m}" ({log.name(m)})' if ":" in m else f'"{m}"' for m in same or there)
         out = {c["address"] for c in book.blocked()} & set(same or there)
         if out and log.gate and log._all(f"select 1 from knocks where state='no' and chat in ({','.join('?' * len(out))})", *out):
-            tip = f"The owner does not want the chat for {name} on the switchboard. Don't give its work to another chat: leave it, or ask the owner. "
+            tip = f"The owner does not want the chat for {name} on RAABTA. Don't give its work to another chat: leave it, or ask the owner. "
         else:
             tip = (f"For {name}, ring {right}. " if right else f"No other chat works on {name}. ") + (
-                "That chat isn't on the switchboard yet, so the owner is asked first and your call goes out after their yes. " if out else "")
+                "That chat isn't on RAABTA yet, so the owner is asked first and your call goes out after their yes. " if out else "")
         app = app_of(receiver)
         if next((True for w in works if w["name"] == name and sender in w["members"] and app not in {app_of(m) for m in w["members"] + w["out"]}), False):
             tip = f'{app.capitalize()} has no chat in {name} yet: ring just "{app}", without a chat, and one joins by itself. '

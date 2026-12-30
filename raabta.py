@@ -1,6 +1,6 @@
-"""The switchboard: run this and leave it running. It is not an AI, so waiting costs no allowance.
+"""RAABTA: run this and leave it running. It is not an AI, so waiting costs no allowance.
 
-  python switchboard.py
+  python raabta.py
 """
 import glob
 import hashlib
@@ -45,7 +45,7 @@ from today import day
 from updates import Updates
 from works import Works
 
-DATA = os.environ.get("SWITCHBOARD_DATA") or os.path.join(HERE, "data")
+DATA = os.environ.get("RAABTA_DATA") or os.path.join(HERE, "data")
 
 
 PAGES = {"/": ("index.html", "text/html; charset=utf-8"), "/app.css": ("app.css", "text/css; charset=utf-8"),
@@ -54,8 +54,8 @@ PAGES = {"/": ("index.html", "text/html; charset=utf-8"), "/app.css": ("app.css"
          "/manifest.json": ("manifest.json", "application/manifest+json")}
 BOOT = time.time()
 LISTEN = phone_command().replace("python ", "python -B ", 1).replace("phone.py", "listen.py")
-FIRST = ("You are the Switchboard operator of RAABTA, my phone line between AI apps on this PC. A call for another chat you only pass on, word for word. A call for yourself you answer.\n"
-         f"Name this chat Switchboard operator if you can. Then run this as a normal command, not in the background, with timeout 86400000: {LISTEN} --begin {{{{CODE}}}}\n"
+FIRST = ("You are the RAABTA operator. RAABTA is my phone line between AI apps on this PC. A call for another chat you only pass on, word for word. A call for yourself you answer.\n"
+         f"Name this chat RAABTA operator if you can. Then run this as a normal command, not in the background, with timeout 86400000: {LISTEN} --begin {{{{CODE}}}}\n"
          "It waits, without using any AI, until a call comes, and then says what to do. After each call run it again the same way, but without --begin and the code after it, and without ending your turn.")
 HIDDEN = "A key or password in your text was hidden before it was saved or sent. Never send one in a call: say where it is kept, and let the owner type it in where it is needed."
 
@@ -131,7 +131,7 @@ def begin(log, chat, code):
     if chat == old:
         return {"ok": True}
     if old and any(c["id"] == old for c in log.book.claude()):
-        raise CallError('there is an operator chat already, so this one is not needed. In the Claude app, open the chat "Switchboard operator" instead')
+        raise CallError('there is an operator chat already, so this one is not needed. In the Claude app, open the chat "RAABTA operator" instead')
     if not INVITE["code"] or time.time() > INVITE["until"] or not hmac.compare_digest(str(code).encode(), INVITE["code"].encode()):
         raise CallError('the owner has to open this chat with the button Connect in RAABTA, under "AI apps"')
     INVITE["code"] = ""
@@ -464,7 +464,7 @@ def remote_action(log, agent, action, b):
     """Everything an agent outside this PC may do. Nothing here can approve, answer as the owner, pair or pause."""
     phone = cfg_connector(log, agent) == "relay"  # its program knows only call, so search and schedule are numbers to ring
     if action == "chats":
-        extra = [{"address": n, "agent": n, "project": "the switchboard itself", "title": t} for n, t in SERVICES.items()] if phone else []
+        extra = [{"address": n, "agent": n, "project": "RAABTA itself", "title": t} for n, t in SERVICES.items()] if phone else []
         return {"chats": chat_list(log)["chats"] + extra}
     if action == "search":
         return {"say": listed(log, b["text"], agent)}
@@ -762,7 +762,7 @@ def make_handler(log, keys, port, openers, relay=None):
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
-    allow_reuse_address = False  # on Windows, True would let a second switchboard share the port
+    allow_reuse_address = False  # on Windows, True would let a second RAABTA share the port
 
 
 def rounds(every, step):
@@ -780,15 +780,15 @@ def main():
     global BOOT
     os.makedirs(DATA, exist_ok=True)
     if sys.stdout is None:  # started at login without a window: write to a log file instead
-        path = os.path.join(DATA, "switchboard.log")
+        path = os.path.join(DATA, "raabta.log")
         big = os.path.exists(path) and os.path.getsize(path) > 1_000_000
         sys.stdout = sys.stderr = open(path, "w" if big else "a", encoding="utf-8", errors="replace")
     else:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     cfg = load_config()
-    if os.environ.get("SWITCHBOARD_CLAUDE"):  # tests choose how Claude is reached
-        cfg["agents"]["claude"]["connector"] = os.environ["SWITCHBOARD_CLAUDE"]
-    port = int(os.environ.get("SWITCHBOARD_PORT") or cfg["port"])
+    if os.environ.get("RAABTA_CLAUDE"):  # tests choose how Claude is reached
+        cfg["agents"]["claude"]["connector"] = os.environ["RAABTA_CLAUDE"]
+    port = int(os.environ.get("RAABTA_PORT") or cfg["port"])
     workspace = os.path.join(HERE, cfg["workspace"])
     os.makedirs(workspace, exist_ok=True)
     log = CallLog(os.path.join(DATA, "calls.db"), cfg)
@@ -815,11 +815,11 @@ def main():
     log.cover.unplugged = lambda agent: time.time() - HEARD.get(agent, 0) > 60
     keys = {n: key_for(n) for n in [OWNER, *(a for a, s in log.apps.every.items() if s["connector"] in ("sidecar", "chat"))]}
     opener_for = lambda n, s: AppOpener(log, n, s["app"], say, help=s.get("help", ""), link=operator_link if n == "claude" else "")
-    openers = {n: opener_for(n, s) for n, s in cfg["agents"].items() if s.get("app") and not os.environ.get("SWITCHBOARD_DATA")}  # a test opens no real apps
+    openers = {n: opener_for(n, s) for n, s in cfg["agents"].items() if s.get("app") and not os.environ.get("RAABTA_DATA")}  # a test opens no real apps
 
     def plugged(name):
         s = log.cfg["agents"][name]
-        if s.get("app") and name not in openers and not os.environ.get("SWITCHBOARD_DATA"):
+        if s.get("app") and name not in openers and not os.environ.get("RAABTA_DATA"):
             openers[name] = opener_for(name, s)
             openers[name].start()
     log.apps.plugged = plugged
@@ -853,7 +853,7 @@ def main():
         if settings["connector"] == "claude":
             log.recover(name)
             ClaudeLine(log, name, settings, workspace).start()
-    say(f"switchboard ready on 127.0.0.1:{port}{' (PAUSED)' if log.paused() else ''}")
+    say(f"RAABTA ready on 127.0.0.1:{port}{' (PAUSED)' if log.paused() else ''}")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

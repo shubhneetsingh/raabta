@@ -21,7 +21,7 @@ import webbrowser
 from core import load_config
 from phone import HERE, send
 
-DATA = os.environ.get("SWITCHBOARD_DATA") or os.path.join(HERE, "data")
+DATA = os.environ.get("RAABTA_DATA") or os.path.join(HERE, "data")
 
 
 def main():
@@ -36,9 +36,9 @@ def main():
         with open(os.path.join(DATA, "owner.key")) as f:
             key = f.read().strip()
     except FileNotFoundError:
-        sys.exit("Start the switchboard once first.")
+        sys.exit("Start RAABTA once first.")
     if a[0] == "app":
-        port = int(os.environ.get("SWITCHBOARD_PORT") or load_config()["port"])
+        port = int(os.environ.get("RAABTA_PORT") or load_config()["port"])
         code = send("/owner/pair", {}, key)["code"]
         webbrowser.open(f"http://127.0.0.1:{port}/#pair={code}")  # works once, within 10 minutes
         print("Opening the app in your browser.")

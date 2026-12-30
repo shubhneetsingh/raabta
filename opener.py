@@ -16,7 +16,7 @@ def is_running(app):
 
 
 def open_app(app):
-    # Through explorer, as if you had clicked it: the app then keeps running even if the switchboard is stopped.
+    # Through explorer, as if you had clicked it: the app then keeps running even if RAABTA is stopped.
     subprocess.Popen(["explorer.exe", app if "://" in app else os.path.normpath(app)])
 
 
@@ -30,7 +30,7 @@ def signed_in():
 class AppOpener(threading.Thread):
     QUIET = 40       # seconds without contact before the line counts as disconnected (it normally calls every 20)
     WAIT = 180       # seconds to give the app to start before trying again
-    FRESH = 600      # the switchboard starts within these seconds after you sign in
+    FRESH = 600      # RAABTA starts within these seconds after you sign in
     MAX_OPENS = 3    # then stop and tell the owner, until the line connects again
 
     def __init__(self, log, agent, app, say, now=time.time, running=is_running, launch=open_app, since=signed_in, help="", link=""):
@@ -40,7 +40,7 @@ class AppOpener(threading.Thread):
         self.running, self.launch, self.since = running, launch, since
         self.where = link if callable(link) else lambda: link
         self.help = help or "check RAABTA on its Automations page"
-        self.seen = now()  # allow a connected app time to make contact after the switchboard starts
+        self.seen = now()  # allow a connected app time to make contact after RAABTA starts
         self.opened, self.opens, self.told = 0, 0, False
         self.heard = False  # whether its line has been connected at all
 
@@ -53,7 +53,7 @@ class AppOpener(threading.Thread):
         self.seen, self.opens, self.told, self.heard = self.now(), 0, False, True
 
     def after_sign_in(self):
-        """The PC was restarted: open the app again without waiting for a call. Not when only the switchboard was restarted."""
+        """The PC was restarted: open the app again without waiting for a call. Not when only RAABTA was restarted."""
         if self.since() > self.FRESH or self.log.paused() or self.heard or self.running(self.app) and not self.link:
             return
         self.opened, self.opens = self.now(), 1

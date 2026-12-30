@@ -1,4 +1,4 @@
-"""Which chats may use the switchboard. A chat the owner kept out isn't just refused: the owner is asked, and a yes sends its call. No AI."""
+"""Which chats may use RAABTA. A chat the owner kept out isn't just refused: the owner is asked, and a yes sends its call. No AI."""
 from core import OWNER, CallError, app_of
 
 MOST = 5  # calls kept for one chat while the owner decides
@@ -46,8 +46,8 @@ class Gate:
                 raise CallError(f"the owner still has to let {who} in, and {MOST} calls are waiting for that already")
             if not any((r["sender"], r["receiver"], r["text"]) == (sender, str(to), text) for r in waiting):
                 log.db.execute("insert into knocks (chat, sender, receiver, text, state, at) values (?,?,?,?,'asking',?)", (chat, sender, str(to), text, log.now()))
-                self.say(f"{log.name(chat)} needs the owner's yes to use the switchboard")
-        return (f"{who[0].upper() + who[1:]} isn't on the switchboard yet. The owner was just asked to let it in, on their phone and PC. "
+                self.say(f"{log.name(chat)} needs the owner's yes to use RAABTA")
+        return (f"{who[0].upper() + who[1:]} isn't on RAABTA yet. The owner was just asked to let it in, on their phone and PC. "
                 "If they say yes, your call goes out by itself and this chat is rung back with the result. So don't call again; carry on with anything that doesn't need it.")
 
     def asking(self):
@@ -69,7 +69,7 @@ class Gate:
             return self.log.name(self.blocked(text) or str(text)[:80])
 
     def due(self):
-        return [(f"in {r['chat']} {r['id']}", f"A {app_of(r['chat']).capitalize()} chat wants to use the switchboard")
+        return [(f"in {r['chat']} {r['id']}", f"A {app_of(r['chat']).capitalize()} chat wants to use RAABTA")
                 for r in self.log._all("select chat, min(id) id from knocks where state='asking' group by chat")]
 
     # ---- what the owner does
@@ -83,14 +83,14 @@ class Gate:
             self.put(chat, True)
             waiting = log._all("select * from knocks where chat=? and state='asking' order by id", chat)
             log.db.execute("delete from knocks where chat=?", (chat,))
-            self.say(f"{log.name(chat)} may use the switchboard now")
+            self.say(f"{log.name(chat)} may use RAABTA now")
             for r in waiting:
                 try:
                     if self.blocked(r["sender"]) or self.held(r["sender"], r["receiver"], r["text"]):
                         continue  # the other one is kept out as well, so that is asked now
                     log.partners.ring(r["sender"], r["receiver"], r["text"], sure=True)
                 except CallError as e:
-                    log.ring(OWNER, r["sender"], f"The owner said yes, so {log.name(chat)} is on the switchboard now. But your call to {r['receiver']} did not go out: {e}\n\nYour message was:\n{r['text'][:3000]}")
+                    log.ring(OWNER, r["sender"], f"The owner said yes, so {log.name(chat)} is on RAABTA now. But your call to {r['receiver']} did not go out: {e}\n\nYour message was:\n{r['text'][:3000]}")
 
     def owner(self, action, b):
         log, chat = self.log, str(b["chat"])
@@ -100,19 +100,19 @@ class Gate:
             elif action == "chat_no":
                 for r in log._all("select * from knocks where chat=? and state='asking'", chat):
                     if r["sender"] != chat:
-                        log.ring(OWNER, r["sender"], f"I don't want {log.name(chat)} on the switchboard, so your call to it was not sent. Carry on without it.")
+                        log.ring(OWNER, r["sender"], f"I don't want {log.name(chat)} on RAABTA, so your call to it was not sent. Carry on without it.")
                 log.db.execute("delete from knocks where chat=? and state='asking'", (chat,))
                 log.db.execute("insert into knocks (chat, sender, receiver, text, state, at) values (?,?,'','','no',?)", (chat, chat, log.now()))
             elif action == "chat_out":
                 if not any(c["address"] == chat for c in self.book.chats()):
-                    raise CallError("that chat is not on the switchboard")
+                    raise CallError("that chat is not on RAABTA")
                 inside = [w["name"] for w in log.works.view() if chat in w["members"]] if log.works else []
                 if inside:
                     raise CallError(f"it works on the project {inside[0]}; remove that project first")
                 log.db.execute("insert or replace into access values (?,0,?)", (chat, log.now()))
                 self.put(chat, False)
                 for c in log._all("select id from calls where receiver=? and state='ringing'", chat):
-                    log.finish(c["id"], "failed", "the owner took this chat off the switchboard")
+                    log.finish(c["id"], "failed", "the owner took this chat off RAABTA")
             else:
                 raise CallError("unknown request")
         return {"ok": True}

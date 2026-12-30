@@ -4,7 +4,7 @@ import os
 
 from core import HERE
 
-DATA = os.environ.get("SWITCHBOARD_DATA") or os.path.join(HERE, "data")
+DATA = os.environ.get("RAABTA_DATA") or os.path.join(HERE, "data")
 
 
 def is_listening():

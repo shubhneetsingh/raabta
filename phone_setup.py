@@ -12,7 +12,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RELAY = os.path.join(HERE, "relay")
-DATA = os.environ.get("SWITCHBOARD_DATA") or os.path.join(HERE, "data")
+DATA = os.environ.get("RAABTA_DATA") or os.path.join(HERE, "data")
 ADDRESS = re.compile(r"https://[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev")
 
 
