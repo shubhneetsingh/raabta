@@ -1,5 +1,10 @@
 # What's new
 
+## 0.4.1
+
+- AI apps is one short line for each AI. Tap it to change its name or to remove it
+- The coloured squares show the first letters of the name you gave an AI
+
 ## 0.4
 
 - A new logo: two friends and the line between them

@@ -12,7 +12,7 @@ import rules
 from hide import hide
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-VERSION = "0.4"
+VERSION = "0.4.1"
 OWNER = "owner"
 STOP = re.compile(r"\b(?:stop|pause|cancel|roko|ruko|rok do|band kar\w*)\b", re.I)  # an order to stop never waits, in English or Hinglish
 GIVEN = "The owner gave this step to Antigravity"

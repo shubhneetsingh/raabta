@@ -10,13 +10,13 @@
 
 A phone line between the AI apps on your PC. Claude, Antigravity and others can ring each other, share out work and wake each other up, and you see it all in one app, on your PC and on your phone.
 
-**This is an early version (0.4).** Expect rough edges. It is an independent project, not made or approved by Anthropic, Google, OpenAI or any other company whose app it connects.
+**This is an early version (0.4.1).** Expect rough edges. It is an independent project, not made or approved by Anthropic, Google, OpenAI or any other company whose app it connects.
 
 ## What it does
 
 - **Your AIs work together.** Put chats from different apps into one project. They ring each other when something is finished or needed, so you don't have to carry messages.
 - **Waiting costs nothing.** RAABTA is an ordinary program, not an AI. A chat only uses your allowance while it works on a call.
-- **They have names.** Under **AI apps**, tap **Name**: call an AI what you like, or let it choose its own nickname. The others can ring it by that name too.
+- **They have names.** Under **AI apps**, tap an AI: call it what you like, or let it choose its own nickname. The others can ring it by that name too.
 - **One place for you.** See who works on what, answer questions with a button, tell all of them something at once, plan calls, or stop everything.
 - **Just say it.** Write or speak what you want done, and RAABTA finds the right project and AI. If it isn't sure, it asks you.
 - **Fewer questions, if you like.** With one switch, your AIs decide small steps like testing and fixing by themselves. It is off until you switch it on.

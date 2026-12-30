@@ -23,7 +23,7 @@ function h(tag, props, ...kids) {
   e.append(...kids.flat(9).filter(k => k !== null && k !== undefined && k !== false));
   return e;
 }
-const DRAWN = {play: "M8 5.5v13l11-6.5z", image: "M4 5h16v14H4zM4 16l5-5 4 4 2.5-2.5L20 17M15.5 9.5v.01", sound: "M9 18V6l10-2v12M9 18a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0zM19 16a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z", close: "M6 6l12 12M18 6L6 18", plus: "M12 5v14M5 12h14", back: "M15 5l-7 7 7 7", tick: "M6 12l4 4 8-8", info: "M12 11v6M12 7.5v.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"};
+const DRAWN = {play: "M8 5.5v13l11-6.5z", image: "M4 5h16v14H4zM4 16l5-5 4 4 2.5-2.5L20 17M15.5 9.5v.01", sound: "M9 18V6l10-2v12M9 18a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0zM19 16a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z", close: "M6 6l12 12M18 6L6 18", plus: "M12 5v14M5 12h14", back: "M15 5l-7 7 7 7", tick: "M6 12l4 4 8-8", next: "M9 5l7 7-7 7", info: "M12 11v6M12 7.5v.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"};
 function icon(name) {
   const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS("http://www.w3.org/2000/svg", "path");
   s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true"); p.setAttribute("d", DRAWN[name]);
@@ -90,7 +90,7 @@ const both = n => nick(n) ? `${nick(n)} (${real(n)})` : real(n);
 const chat = n => (state?.chats || []).find(c => c.address === n);
 const label = n => n === "owner" ? "You" : n.includes(":new-") ? "New chat" : !n.includes(":") ? app(n) : chat(n)?.title || state?.names?.[n] || "A chat in " + real(n);
 const AI = a => ["claude", "antigravity", "muse", "cursor", "codex"].includes(a) ? "ai-" + a : "ai-x" + [...a].reduce((n, c) => n + c.charCodeAt(0), 0) % 5; // colour class
-const badge = n => { const a = n.split(":")[0]; return h("span", {class: "badge " + (a === "owner" ? "you" : AI(a)), "aria-hidden": "true"}, a === "owner" ? "You" : a[0].toUpperCase() + a[1]); };
+const badge = n => { const a = n.split(":")[0]; return h("span", {class: "badge " + (a === "owner" ? "you" : AI(a)), "aria-hidden": "true"}, a === "owner" ? "You" : (([one, two = ""]) => one.toUpperCase() + two)([...app(a)])); }; // the first letters of the name you know it by
 const list = names => names.length < 2 ? names.join("") : names.slice(0, -1).join(", ") + " and " + names.at(-1);
 const TIME = new Intl.DateTimeFormat([], {hour: "numeric", minute: "2-digit"}), DAY = new Intl.DateTimeFormat([], {day: "numeric", month: "short"}); // made once: making one is slow
 const clock = t => {
@@ -729,10 +729,11 @@ function drawAis() {
         : "Not listening. Tap Open, and its chat opens on your PC. If nothing happens there, type \"start listening\" in it."
       : a.name === "antigravity" && a.status === "closed" ? "Closed, opens when rung. The first time, switch RAABTA on in Antigravity under Automations."
       : a.status === "visits" ? a.seen ? `Connected, last used ${clock(a.seen)}. Calls to it wait until you open it and say "check your calls".` : `Added. Close and reopen ${real(a.name)} on your PC once, so that it connects.` : STATUS[a.status];
-    return h("li", {class: "item", key: a.name}, badge(a.name), ui.sure === k ? [h("div", {}, h("b", {}, `Remove ${name}?`), h("p", {}, `It is disconnected, and what it is doing for others stops. Its chats and files stay.`)), act("Remove", "line danger", "app_off", a.name, busy.has(k)), act("Keep", "plain", "sure", "")]
+    return h("li", {class: "item app", key: a.name}, badge(a.name), ui.sure === k ? [h("div", {}, h("b", {}, `Remove ${name}?`), h("p", {}, `It is disconnected, and what it is doing for others stops. Its chats and files stay.`)), act("Remove", "line danger", "app_off", a.name, busy.has(k)), act("Keep", "plain", "sure", "")]
       : ui.sure === "nick " + a.name ? h("div", {class: "called"}, h("label", {}, `What do you want to call ${real(a.name)}?`, h("input", {id: "nick", maxlength: 24, autocomplete: "off", placeholder: real(a.name)})),
-          h("p", {class: "error", role: "alert"}, errors.get(k) || ""), h("div", {class: "acts"}, act("Save", "go", "nick_save", a.name, busy.has(k)), act("Let it choose", "line", "nick_ask", a.name, busy.has(k)), act("Cancel", "plain", "sure", "")))
-      : [h("div", {}, h("b", {}, name), a.nick && h("p", {}, real(a.name)), h("p", {}, text), h("p", {class: "error", role: "alert"}, errors.get(k) || "")), h("div", {class: "acts does"}, deaf && act(a.new ? "Connect" : "Open", "go", a.new ? "claude_new" : "claude_open", a.name, busy.has(k)), act("Name", "plain", "nick_open", a.name), act("Remove", "plain", "sure", k))]);
+          h("p", {class: "error", role: "alert"}, errors.get(k) || ""), h("div", {class: "acts"}, act("Save", "go", "nick_save", a.name, busy.has(k)), act("Let it choose", "line", "nick_ask", a.name, busy.has(k)), act("Cancel", "plain", "sure", ""), act(`Remove ${name}`, "plain danger last", "sure", k)))
+      : [h("button", {class: "who", do: "nick_open", "data-v": a.name, "aria-label": `${name}: change its name or remove it`}, h("span", {}, h("b", {}, name), h("span", {class: "soft"}, a.nick && !/[.]/.test(text || "") ? [real(a.name), text].filter(Boolean).join(", ").replace(/, ./, x => x.toLowerCase()) : text || "")), icon("next")),
+          deaf && act(a.new ? "Connect" : "Open", "go", a.new ? "claude_new" : "claude_open", a.name, busy.has(k)), errors.get(k) && h("p", {class: "error", role: "alert"}, errors.get(k))]);
   }));
   const row = (n, text, button) => h("li", {class: "item", key: n}, n === "+" ? h("span", {class: "badge", "aria-hidden": "true"}, "+") : badge(n), h("div", {}, h("b", {}, n === "+" ? "Another AI" : real(n)), h("p", {}, text), h("p", {class: "error", role: "alert"}, errors.get("x" + n) || "")), button);
   fill($("can-add"), [...(state.can_add || []).filter(a => !a.pair || !line || !state.agents.some(x => x.name === a.name)).map(a => a.off ? row(a.name, !a.fresh ? "Disconnected by you. Its chats are still there" : a.name === "muse" ? "Runs on its own computer, so it needs the line to your phone" : "Not found on your PC when RAABTA was set up", act("Add", "go", "app_on", a.name, busy.has("x" + a.name)))
