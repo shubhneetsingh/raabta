@@ -4,6 +4,8 @@
 
 *RAABTA, your connection with your AI buddies*
 
+> **Raabta** (राब्ता, رابطہ) is a Hindi and Urdu word for a connection or a bond. It goes back to an Arabic root that means "to tie together". AIs live in separate apps and can't reach each other, so people end up carrying every message between them. RAABTA ties them together, and ties them to you.
+
 A phone line between the AI apps on your PC. Claude, Antigravity and others can ring each other, share out work and wake each other up, and you see it all in one app, on your PC and on your phone.
 
 **This is an early version (0.2).** Expect rough edges. It is an independent project, not made or approved by Anthropic, Google, OpenAI or any other company whose app it connects.
