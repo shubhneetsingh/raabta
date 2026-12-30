@@ -1,0 +1,27 @@
+{
+  "port": 47600,
+  "workspace": "playground",
+  "left_out": [],
+  "never": ["switchboard operator"],
+  "operator": "",
+  "let_in": [],
+  "updates": "shubhneetsingh/raabta",
+  "agents": {
+    "claude": { "connector": "chat", "model": "sonnet", "max_usd_per_wake": 0.5,
+      "app": "shell:AppsFolder\\Claude_pzs8sxrjxfjjc!Claude", "help": "open the chat Switchboard operator in the Claude app" },
+    "antigravity": { "connector": "sidecar", "model": "flash",
+      "app": "%LOCALAPPDATA%/Programs/antigravity/Antigravity.exe" },
+    "muse": { "connector": "relay", "off": true }
+  },
+  "limits": {
+    "calls_per_hour": 0,
+    "tries": 3,
+    "answer_seconds": 120,
+    "retry_seconds": 15,
+    "call_minutes": 30,
+    "task_minutes": 60,
+    "late_minutes": 15,
+    "tasks_per_hour": 0,
+    "message_chars": 12000
+  }
+}

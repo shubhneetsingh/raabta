@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121715" media="(prefers-color-scheme: dark)">
+<title>RAABTA</title>
+<link rel="icon" href="/icon.svg">
+<link rel="manifest" href="/manifest.json">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<main id="signin" hidden>
+  <h1>RAABTA</h1>
+  <p id="signin-text"></p>
+</main>
+<div id="app" hidden>
+  <nav id="nav" aria-label="Main">
+    <p class="brand">RAABTA</p>
+    <div id="tabs">
+      <button type="button" data-do="tab" data-v="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg><span>Home</span><span class="count" id="need-count" hidden></span></button>
+      <button type="button" data-do="tab" data-v="today"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14v14H5zM5 10.5h14M9 3.5V7M15 3.5V7M9 15l2 2 4-4"/></svg><span>Today</span></button>
+      <button type="button" data-do="tab" data-v="chats"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-4 4v-4H4z"/></svg><span>Chats</span></button>
+      <button type="button" data-do="tab" data-v="ais"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v5M15 3v5M6 8h12v4a6 6 0 01-12 0zM12 18v3"/></svg><span>AI apps</span></button>
+      <button type="button" data-do="tab" data-v="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span>Settings</span></button>
+    </div>
+    <div id="side"></div>
+  </nav>
+  <main id="screens">
+    <section class="screen" id="home" aria-label="Home">
+      <p class="notice" role="status" hidden></p>
+      <h1 id="home-title"></h1>
+      <div id="asks"></div>
+      <div class="head"><h2>Projects</h2><button type="button" class="go plus" data-do="new"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New project</button></div>
+      <ul id="projects" class="rows"></ul>
+      <h2 id="talks-title" hidden>Other chats</h2>
+      <ul id="talks" class="rows"></ul>
+    </section>
+
+    <section class="screen" id="today" aria-label="Today">
+      <h1 id="today-title">Today</h1>
+      <p id="today-sum" class="soft" role="status"></p>
+      <input id="seek" type="search" autocomplete="off" maxlength="200" placeholder="Search everything they said" aria-label="Search old calls">
+      <div id="days" class="chips" role="group" aria-label="Day"></div>
+      <div id="today-list"></div>
+    </section>
+
+    <section class="screen" id="chats" aria-label="Chats">
+      <h1>Chats</h1>
+      <input id="find" type="search" autocomplete="off" placeholder="Search" aria-label="Search chats">
+      <div id="filters" class="chips" role="group" aria-label="Show"></div>
+      <ul id="chat-list" class="rows"></ul>
+      <form id="ring" class="say" hidden>
+        <p id="chosen"></p>
+        <div class="send"><textarea id="message" rows="1" maxlength="12000" placeholder="What should they do?" aria-label="Your message"></textarea><button type="submit" class="go">Send</button></div>
+        <p id="ring-error" class="error" role="alert"></p>
+      </form>
+    </section>
+
+    <section class="screen" id="ais" aria-label="AI apps">
+      <h1>AI apps</h1>
+      <h2>Connected</h2>
+      <ul id="apps-list" class="rows"></ul>
+      <h2>Add</h2>
+      <ul id="can-add" class="rows"></ul>
+      <p id="copied" role="status"></p>
+      <textarea id="copy-text" rows="6" readonly hidden aria-label="Message to paste into the AI app"></textarea>
+    </section>
+
+    <section class="screen" id="settings" aria-label="Settings">
+      <h1>Settings</h1>
+      <ul class="rows">
+        <li class="item"><div><b id="limited-name">Limit calls per hour</b><p>For each project. When it is reached, your AIs wait and then go on by themselves</p></div><button type="button" class="switch" role="switch" id="limited" data-do="limited" aria-labelledby="limited-name"></button></li>
+        <li class="item" id="limit-row" hidden><div><b>Calls per hour</b></div>
+          <span class="step"><button type="button" data-do="limit" data-v="-5" aria-label="Fewer calls">&minus;</button><output id="limit"></output><button type="button" data-do="limit" data-v="5" aria-label="More calls">+</button></span></li>
+        <li class="item"><div><b id="pause-name">Pause everything</b><p>AIs at work are told to stop, and new calls wait. Switch it off and they carry on</p></div><button type="button" class="switch" role="switch" id="pause" data-do="pause" aria-labelledby="pause-name"></button></li>
+        <li class="item" id="alerts" hidden><div><b id="alerts-name">Phone alerts</b><p id="alerts-text"></p></div><button type="button" class="switch" role="switch" id="alerts-button" aria-labelledby="alerts-name"></button></li>
+        <li id="phones" hidden><div class="item"><div><b>Phones</b><p id="phones-text"></p></div><button type="button" id="add-phone" class="line">Add a phone</button></div>
+          <ul id="phones-list"></ul>
+          <div id="qr-box" hidden><canvas id="qr" role="img" aria-label="Pairing code for your phone"></canvas><p>Scan this with your phone's camera. It works once, within 10 minutes. Anyone who scans it can ring your AIs, so don't share it.</p></div></li>
+        <li id="browsers" hidden><div class="item"><div><b>Browsers on this PC</b><p>Signed in to RAABTA. If you don't know one, sign it out</p></div></div>
+          <ul id="browsers-list"></ul></li>
+      </ul>
+      <p id="settings-error" class="error" role="alert"></p>
+      <p id="version" class="soft"></p>
+    </section>
+
+    <section class="screen" id="project" aria-label="Project">
+      <header id="project-head"></header>
+      <div id="project-body"><div id="project-top"></div><div id="each" hidden></div><ul id="talk"></ul><div id="project-asks"></div></div>
+      <form id="tell" class="say">
+        <div id="to" class="chips" role="group" aria-label="Send to"></div>
+        <div class="send"><textarea id="tell-text" rows="1" maxlength="12000" placeholder="Tell them something" aria-label="Your message"></textarea><button type="submit" class="go">Send</button></div>
+        <p id="tell-error" class="error" role="alert"></p>
+      </form>
+    </section>
+  </main>
+
+  <button type="button" id="shade" data-do="close" aria-label="Close" tabindex="-1"></button>
+  <form id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" inert novalidate>
+    <header><h2 id="sheet-title">New project</h2><button type="button" class="plain" data-do="close">Cancel</button></header>
+    <div class="in">
+      <div><p class="lab">Who works on it? One is enough.</p><div id="who" class="tiles" role="group" aria-label="AI apps"></div><div id="which"></div></div>
+      <div id="folder-box" hidden><label for="folder">Folder for the new chat</label><select id="folder"></select><input id="folder-path" hidden autocomplete="off" placeholder="C:\projects\..." aria-label="Path of the folder"><p id="folder-note" class="soft"></p></div>
+      <div><label for="name">Name</label><input id="name" maxlength="60" autocomplete="off" placeholder="Travel map"></div>
+      <div><label for="goal">What should they do?</label><textarea id="goal" rows="3" maxlength="6000" placeholder="Build a page that shows my travel photos on a map"></textarea><p id="goal-note" class="soft"></p></div>
+      <div class="item" id="auto-box"><div><b id="auto-name">Work together by themselves</b><p>They share the work without you asking. This uses more of your allowance.</p></div><button type="button" class="switch" role="switch" id="with-auto" data-do="with_auto" aria-checked="false" aria-labelledby="auto-name"></button></div>
+      <div id="lead-box" hidden><p class="lab">Who leads?</p><div id="lead" class="chips" role="group" aria-label="Lead"></div><p class="soft">The lead plans and shares out the work.</p></div>
+      <div class="item" id="list-box" hidden><div><b id="list-name">Approve a task list first</b><p id="list-note"></p></div><button type="button" class="switch" role="switch" id="with-list" data-do="with_list" aria-checked="false" aria-labelledby="list-name"></button></div>
+    </div>
+    <footer><p id="sheet-error" class="error" role="alert"></p><button type="submit" class="go" id="start">Start project</button></footer>
+  </form>
+  <div id="viewer" role="dialog" aria-modal="true" aria-labelledby="view-name" inert>
+    <header><p id="view-name"></p><button type="button" id="view-close" class="back" data-do="look_close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+    <div id="view-in"></div>
+    <footer><progress id="view-bar" max="1" value="0" hidden aria-label="Loaded"></progress><p id="view-note" role="status"></p></footer>
+  </div>
+  <div id="toast" role="status"></div>
+</div>
+<script src="/line.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

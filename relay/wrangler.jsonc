@@ -1,0 +1,11 @@
+{
+  "name": "raabta-line",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "send_metrics": false,
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": { "directory": "../app" },
+  "durable_objects": { "bindings": [{ "name": "LINE", "class_name": "Line" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Line"] }]
+}
