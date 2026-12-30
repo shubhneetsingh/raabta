@@ -1,6 +1,7 @@
 """Notes which files changed in each project folder while AIs worked on it. Standard library only, no AI."""
 import json
 import os
+import threading
 import time
 
 from core import OWNER, app_of
@@ -152,7 +153,7 @@ def _day_bounds(ts):
 
 class Changes:
     def __init__(self, log, say=lambda text: None, scanner=scan):
-        self.log, self.say, self.scanner = log, say, scanner
+        self.log, self.say, self.scanner, self.one = log, say, scanner, threading.Lock()
         with log.lock:
             log.db.executescript("""
                 create table if not exists change_scans (
@@ -176,8 +177,13 @@ class Changes:
             return None
         return app
 
-    def step(self, now=None):
-        """Scan active projects whose calls were open or ended since their last scan, outside log.lock."""
+    def step(self, now=None, only=None):
+        """One scan at a time, or two of them would compare with the same old list."""
+        with self.one:
+            return self._step(now, only)
+
+    def _step(self, now, only):
+        """Scan active projects whose calls were open or ended since their last scan, outside log.lock. With only, that project, now."""
         log = self.log
         now = log.now() if now is None else float(now)
         cutoff = now - KEEP_DAYS * 86400
@@ -191,10 +197,10 @@ class Changes:
 
             eligible = []
             for w in works:
-                if w["hidden"] or not safe_folder(w.get("folder") or ""):
+                if w["hidden"] or only not in (None, w["id"]) or not safe_folder(w.get("folder") or ""):
                     continue
                 prev = scans.get(w["id"])
-                if prev and now - prev["at"] < (BIG_AGAIN if prev["big"] else INTERVAL):
+                if prev and now - prev["at"] < (BIG_AGAIN if prev["big"] else 0 if only else INTERVAL):
                     continue
                 eligible.append((w, prev))
             if not eligible:
@@ -223,7 +229,7 @@ class Changes:
                     c for c in by_work.get(w["id"], ())
                     if c["state"] in ("ringing", "answered") or (c["finished"] is not None and c["finished"] > last_at)
                 ]
-                if not active_calls:
+                if not active_calls and not only:
                     continue
                 # Only attribute who when exactly one local AI actually worked (answered or finished) since last scan
                 workers = {

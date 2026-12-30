@@ -66,7 +66,7 @@ UNSEEN = "Your text had invisible characters in it that can carry a hidden messa
 
 def clean(b):
     """What came in, without keys, passwords and characters nobody can see."""
-    for k in ("text", "goal", "title", "details", "words", "name"):
+    for k in ("text", "goal", "until", "title", "details", "words", "name"):
         if isinstance(b.get(k), str):
             if carries(b[k]):
                 b["unseen"] = True

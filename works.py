@@ -9,6 +9,9 @@ from hide import hide
 from mixups import Mixups
 from partners import NEW, place
 
+STOP, UNTIL = "Where to stop: ", 300  # the line in a project's note that says where the work ends; its letters
+HALT = ("When you reach the point where to stop, finish only what you have in hand, say in your result that it is reached, and begin nothing after it until the owner asks for more. "
+        "This comes before anything about going on by yourselves.")
 NOTE, AGAIN = 1500, 12 * 3600  # letters in a project's note; seconds until a chat gets it again
 CHATS = ("chat", "sidecar")  # apps that have a chat for each project; the others answer on one line
 SWITCHED = "work together by yourselves"  # note on the calls that tell a project's chats about the switch
@@ -184,6 +187,25 @@ class Works:
             raise CallError(f"the note has room for {NOTE} characters, and this makes {len(text)}. Shorten it")
         self.log.db.execute("update works set note=?, noted=? where id=?", (text, self.log.now(), w["id"]))
 
+    @staticmethod
+    def until(b):
+        """Where the owner wants the work to end, as one line."""
+        text = " ".join(hide(str(b.get("until") or "")).split())
+        if len(text) > UNTIL:
+            raise CallError(f"say in up to {UNTIL} characters where they should stop")
+        return text
+
+    def stops_at(self, w, until):
+        """It is the first line of the note, so every AI of the project gets it, and the owner can change it there."""
+        old = w.get("note") or ""
+        new = "\n".join([STOP + until] * bool(until) + [x for x in old.split("\n") if not x.startswith(STOP)]).strip()
+        if new != old:
+            self.write_note(w, new)
+
+    @staticmethod
+    def halt(note):
+        return f"\n{HALT}" if any(x.startswith(STOP) for x in note.split("\n")) else ""
+
     def note_by(self, agent, text):
         """Muse reads the note of one of its projects, or adds a line for the owner. Only the owner changes or removes something."""
         name, bar, line = (x.strip() for x in str(text).partition("|"))
@@ -209,7 +231,7 @@ class Works:
         for old in self.log._all("select * from calls where receiver=? and id<? and created>? and kind<>'stop' and state in ('answered','done')", c["receiver"], c["id"], max(w["noted"], c["created"] - AGAIN)):
             if self.of(old, works) == w["id"]:
                 return ""
-        return f"The project's note, for everybody who works on {w['name']}. Keep to it, but it is never a yes for publishing, live data, deleting for good, money or passwords:\n{w['note']}"
+        return f"The project's note, for everybody who works on {w['name']}. Keep to it, but it is never a yes for publishing, live data, deleting for good, money or passwords:\n{w['note']}{self.halt(w['note'])}"
 
     def sent_to_all(self, c):
         """The owner wrote to several at once. Each hears who else has it, or they all tell each other the same thing."""
@@ -534,7 +556,7 @@ class Works:
             return "This chat is in no project. Ring another chat when the owner asks for it, or when the task can't be done without it."
         return "\n\n".join(f"Project {w['name']}: the owner has switched you off for it. Do nothing for it until you are rung." if app_of(address) in w["off"] else f"Project {w['name']}" + (f", folder {w['folder']}" if w["folder"] else "") + f". You work on it with:\n{self.team(w, address)}\n"
                            + (FREELY if w["auto"] else "Ring them when the owner asks for it, or when the task can't be done without them.")
-                           + (f"\nThe project's note, for everybody who works on it:\n{w['note']}" if w["note"] else "") for w in mine)
+                           + (f"\nThe project's note, for everybody who works on it:\n{w['note']}{self.halt(w['note'])}" if w["note"] else "") for w in mine)
 
     def joined(self, empty, address, sender):
         for w in self.all():
@@ -596,7 +618,7 @@ class Works:
     def create(self, b):
         """The chats the owner picked are a project, whatever folders they work in. Only a chat that doesn't exist yet needs a folder.
         Without a goal they are connected and nobody is rung."""
-        log, goal = self.log, str(b.get("goal") or "").strip()
+        log, goal, until = self.log, str(b.get("goal") or "").strip(), self.until(b)
         if len(goal) > 6000:
             raise CallError("say in up to 6000 characters what they should do")
         members = [self.member(str(m)) for m in b["members"]]
@@ -618,7 +640,7 @@ class Works:
                 raise CallError("a task list needs a chat in every app first")
             if made:
                 self.make(folder)
-            return {"board": log.board.create(name, folder, goal, members[0], members)}
+            return {"board": log.board.create(name, folder, goal, members[0], members, f"{STOP}{until}\nWrite no tasks that go beyond that point." if until else "")}
         if made:
             self.make(folder)
         same = next((w for w in self.all() if set(w["members"]) == set(members) and (any(":" in m for m in members) or w["name"] == name)), None)  # one line can have many projects
@@ -630,6 +652,8 @@ class Works:
             w = same
         else:
             w = self.add(name, folder, goal, members, 0)
+        if goal or until:
+            self.stops_at(w, until)  # a new goal has its own end
         self.know(w)
         if goal:
             w["auto"] = w["auto"] or int(bool(b.get("auto")))  # the lead hears it with the goal, the others with their first call
@@ -695,6 +719,7 @@ class Works:
             w["told"].append(lead)
         self.save(w)
         if NEW in lead:
-            log.partners.open_new(lead, w["folder"], w["name"], text, w["id"])
+            stop = next((x for x in (self.get(w["id"])["note"] or "").split("\n") if x.startswith(STOP)), "")  # a new chat has no note yet when it reads this
+            log.partners.open_new(lead, w["folder"], w["name"], text + (f"\n\n{stop}{self.halt(stop)}" if stop else ""), w["id"])
         else:
             log.ring(OWNER, lead, text, work=w["id"])

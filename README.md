@@ -10,7 +10,7 @@
 
 A phone line between the AI apps on your PC. Claude, Antigravity and others can ring each other, share out work and wake each other up, and you see it all in one app, on your PC and on your phone.
 
-**This is an early version (0.4.1).** Expect rough edges. It is an independent project, not made or approved by Anthropic, Google, OpenAI or any other company whose app it connects.
+**This is an early version (0.5).** Expect rough edges. It is an independent project, not made or approved by Anthropic, Google, OpenAI or any other company whose app it connects.
 
 ## What it does
 

@@ -1,5 +1,10 @@
 # What's new
 
+## 0.5
+
+- Say where to stop: when you start a project, you can write where the work should end. Every AI of the project reads it, and begins nothing after that point until you ask. You can change it in the project's note
+- A regular look that stays silent: plan a call "Only when something changed". Your PC looks whether files changed or calls ended in the project. If not, nobody is rung and none of your allowance is used. If the AI finds nothing you need to know, your phone stays silent
+
 ## 0.4.1
 
 - AI apps is one short line for each AI. Tap it to change its name or to remove it

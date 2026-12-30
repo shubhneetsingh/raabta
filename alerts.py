@@ -12,7 +12,7 @@ from relay_client import AESGCM, HKDF, b64, hashes, unb64
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
-from core import OWNER, app_of
+from core import OWNER, CallLog, app_of
 from cover import silent, why
 
 FINAL = ("done", "failed", "missed")
@@ -46,6 +46,8 @@ def due(calls, shown=lambda address: app_of(address).capitalize()):
             if last["result"] in ("cancelled by the owner", "picked up") or str(last["result"]).startswith("given to ") or last["receiver"] == OWNER:
                 continue
             first = group[0]
+            if last is first and CallLog.nothing_new(first, last["result"]):
+                continue
             who = shown(first["receiver"] if first["sender"] == OWNER else first["sender"])
             out.append((f"end {task} {last['id']}", f"{who} finished" if last["state"] == "done" else f"{who} could not finish"))
     return out

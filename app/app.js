@@ -628,10 +628,11 @@ function drawPlans(w) {
   const pick = (id, now, list) => h("select", {id: "plan-" + id, "data-now": now}, list.map(([v, t]) => h("option", {value: v, selected: v === now}, t)));
   const form = f && h("section", {class: "each join", key: "plan-form", "aria-label": "Plan a call"}, h("b", {}, "Plan a call"),
     real.length > 1 && h("div", {class: "tiles", role: "group", "aria-label": "Who"}, real.map(m => h("button", {key: m, do: "plan_who", "data-v": m, "aria-pressed": String(m === f.who)}, badge(m), app(m)))),
-    h("label", {key: "text"}, "What should it do?", h("textarea", {id: "plan-text", rows: 3, maxlength: 4000, placeholder: f.only ? "Find out why, and repair it" : "Check yesterday's sales and tell me in two sentences"})),
-    h("label", {key: "only"}, "Ring it", pick("only", f.only, [["", "Every time"], ["site", "Only when a website doesn't work"]])),
-    f.only && h("label", {key: "url"}, "Address of the website", h("input", {id: "plan-url", type: "url", inputmode: "url", autocomplete: "off", placeholder: "https://example.com"}), h("span", {class: "soft"}, "Your PC looks by itself. That uses none of your allowance.")),
-    h("label", {key: "every"}, f.only ? "How often to look" : "When", pick("every", f.every, [...(f.only ? [["15", "Every 15 minutes"], ["60", "Every hour"]] : []), ["day", "Every day"], ["weekdays", "Monday to Friday"], ["week", "Every week"], ["once", "Once"]])),
+    h("label", {key: "text"}, "What should it do?", h("textarea", {id: "plan-text", rows: 3, maxlength: 4000, placeholder: f.only === "news" ? "See how it goes, and tell me what I have to know" : f.only ? "Find out why, and repair it" : "Check yesterday's sales and tell me in two sentences"})),
+    h("label", {key: "only"}, "Ring it", pick("only", f.only, [["", "Every time"], ["news", "Only when something changed"], ["site", "Only when a website doesn't work"]])),
+    f.only === "news" && h("p", {class: "soft", key: "news"}, "Your PC looks whether files changed or calls ended in this project. If not, nobody is rung. If the AI finds nothing for you, your phone stays silent."),
+    f.only === "site" && h("label", {key: "url"}, "Address of the website", h("input", {id: "plan-url", type: "url", inputmode: "url", autocomplete: "off", placeholder: "https://example.com"}), h("span", {class: "soft"}, "Your PC looks by itself. That uses none of your allowance.")),
+    h("label", {key: "every"}, f.only ? "How often to look" : "When", pick("every", f.every, [...(f.only === "site" ? [["15", "Every 15 minutes"], ["60", "Every hour"]] : f.only ? [["60", "Every hour"], ["240", "Every 4 hours"]] : []), ["day", "Every day"], ["weekdays", "Monday to Friday"], ["week", "Every week"], ["once", "Once"]])),
     f.every === "week" && h("label", {key: "day"}, "Day", pick("day", f.day, DAYS.map((d, i) => [String(i), d]))),
     f.every === "once" && h("label", {key: "date"}, "Date", h("input", {id: "plan-date", type: "date", value: f.date, min: dateOf(Date.now())})),
     !+f.every && h("label", {key: "at"}, "Time", h("input", {id: "plan-at", type: "time", value: f.at})),
@@ -805,6 +806,7 @@ function drawSheet() {
   for (const s of $("which").querySelectorAll("select")) if (s.value !== s.dataset.now) s.value = s.dataset.now;
   if (!f.who.includes(f.lead)) f.lead = f.who[0] || "";
   $("lead-box").hidden = f.who.length < 2 || !goal;
+  $("until-box").hidden = !goal;
   $("goal-note").textContent = goal ? "" : missing.length ? "A new chat needs something to start with." : f.who.length === 1 ? "You can also leave it empty and write to it on the project's page." : "Leave it empty to only connect them. Nobody is rung then.";
   $("start").textContent = $("start").disabled ? "Starting" : goal || f.who.length < 2 ? "Start project" : "Connect them";
   $("auto-box").hidden = f.who.length < 2;
@@ -824,7 +826,7 @@ $("sheet").onsubmit = async ev => {
   if (error.textContent || button.disabled) return;
   button.disabled = true; button.textContent = "Starting";
   try {
-    const r = await api("/app/work_new", {goal, name, auto: f.auto && f.who.length > 1, folder: !fresh ? "" : f.folder === "path" ? $("folder-path").value.trim() : f.folder, members: [f.lead, ...f.who.filter(a => a !== f.lead)].map(seat), list: f.list && !!goal && f.who.length > 1});
+    const r = await api("/app/work_new", {goal, until: goal ? $("until").value.trim() : "", name, auto: f.auto && f.who.length > 1, folder: !fresh ? "" : f.folder === "path" ? $("folder-path").value.trim() : f.folder, members: [f.lead, ...f.who.filter(a => a !== f.lead)].map(seat), list: f.list && !!goal && f.who.length > 1});
     $("sheet").reset(); form = null;
     if (r.queued) { history.back(); toast("Saved. It starts when your PC is back online"); }
     else {
@@ -883,11 +885,11 @@ const DO = {
   plan_open(v) { const w = v && find(v); ui.plan = w ? {key: v, who: w.members.find(m => !m.includes(":new-")), only: "", every: "day", day: "0", date: dateOf(Date.now() + 864e5), at: "09:00"} : null; errors.delete("plan" + ui.project); drawNow(); if (v) document.querySelector(".join")?.scrollIntoView({block: "start", behavior: calm.matches ? "auto" : "smooth"}); },
   plan_who(v) { ui.plan.who = v; drawNow(); },
   async plan_save(v) {
-    const w = find(v), f = ui.plan, k = "plan" + v, text = $("plan-text").value.trim(), url = f.only && $("plan-url").value.trim(), at = $("plan-at")?.value || "";
-    const wrong = !text ? "Say what it should do." : f.only && !url ? "Write the address of the website." : !+f.every && !at ? "Choose a time." : "";
+    const w = find(v), f = ui.plan, k = "plan" + v, text = $("plan-text").value.trim(), url = f.only === "site" && $("plan-url").value.trim(), at = $("plan-at")?.value || "";
+    const wrong = !text ? "Say what it should do." : f.only === "site" && !url ? "Write the address of the website." : !+f.every && !at ? "Choose a time." : "";
     if (wrong) { errors.set(k, wrong); drawNow(); return; }
     const rule = +f.every ? {every: "minutes", n: +f.every} : {every: f.every, at, ...(f.every === "week" ? {day: +f.day} : f.every === "once" ? {date: $("plan-date").value} : {})};
-    if (await slow(k, "plan_add", {id: w.id, who: f.who, text, rule, check: f.only ? {kind: "site", url: /^https?:/i.test(url) ? url : "https://" + url} : null}, "Planned")) { ui.plan = null; draw(); $("project-body").scrollTop = 0; }
+    if (await slow(k, "plan_add", {id: w.id, who: f.who, text, rule, check: f.only === "news" ? {kind: "news"} : f.only ? {kind: "site", url: /^https?:/i.test(url) ? url : "https://" + url} : null}, "Planned")) { ui.plan = null; draw(); $("project-body").scrollTop = 0; }
   },
   plan_drop(v) { slow("p" + v, "plan_drop", {id: +v}, "Taken off"); },
   join_open(v) { ui.join = v ? {key: v, app: appsNow().map(a => a.name).find(a => !find(v).members.some(m => m.split(":")[0] === a))} : null; errors.delete("add" + ui.project); drawNow(); if (v) document.querySelector(".join")?.scrollIntoView({block: "start", behavior: calm.matches ? "auto" : "smooth"}); },
@@ -961,7 +963,7 @@ $("find").oninput = () => draw();
 $("goal").oninput = $("name").oninput = () => { $("sheet-error").textContent = ""; draw(); };
 $("folder").onchange = e => { form.folder = e.target.value; drawNow(); if (form.folder === "path") $("folder-path").focus(); };
 $("each").oninput = e => { if (e.target.id !== "note-text") return; const w = find(ui.project); noteDraft.set(w.key, {text: e.target.value, was: noteDraft.get(w.key)?.was ?? w.noted}); errors.delete("note" + w.key); drawNow(); };
-$("each").onchange = e => { if (ui.plan && e.target.id.startsWith("plan-")) { ui.plan[e.target.id.slice(5)] = e.target.value; if (e.target.id === "plan-only") ui.plan.every = ui.plan.only ? "60" : "day"; errors.delete("plan" + ui.plan.key); drawNow(); return; } const f = ui.join; if (!f) return; if (e.target.id === "join-chat") f.chat = e.target.value; else if (e.target.id === "join-folder") f.folder = e.target.value; else return; errors.delete("add" + f.key); drawNow(); };
+$("each").onchange = e => { if (ui.plan && e.target.id.startsWith("plan-")) { ui.plan[e.target.id.slice(5)] = e.target.value; if (e.target.id === "plan-only") ui.plan.every = {news: "240", site: "60"}[ui.plan.only] || "day"; errors.delete("plan" + ui.plan.key); drawNow(); return; } const f = ui.join; if (!f) return; if (e.target.id === "join-chat") f.chat = e.target.value; else if (e.target.id === "join-folder") f.folder = e.target.value; else return; errors.delete("add" + f.key); drawNow(); };
 $("which").onchange = e => { form.chat[e.target.dataset.app] = e.target.value; $("sheet-error").textContent = ""; drawNow(); };
 
 // ---- talking instead of typing. The browser's own voice service writes it into the box, RAABTA keeps no sound, and nothing goes out before you tap Send

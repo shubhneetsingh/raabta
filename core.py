@@ -12,8 +12,9 @@ import rules
 from hide import hide
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-VERSION = "0.4.1"
+VERSION = "0.5"
 OWNER = "owner"
+QUIET = "hang up with just: nothing new"  # what a regular look says when there is nothing for the owner
 STOP = re.compile(r"\b(?:stop|pause|cancel|roko|ruko|rok do|band kar\w*)\b", re.I)  # an order to stop never waits, in English or Hinglish
 GIVEN = "The owner gave this step to Antigravity"
 ADDED = re.compile(r"\n\n(?:About working together on |What the owner decided since your last call:)")  # what RAABTA itself puts under a message
@@ -83,6 +84,7 @@ class CallLog:
         self.lock = threading.RLock()
         self.partners = None  # RAABTA adds which chats belong together
         self.works = None  # and the owner's projects
+        self.changes = None  # and which files changed in them
         self.gate = None  # and who may use the line
         self.show = None  # pictures and videos for the app
         self.asked = None  # and questions asked only in a chat
@@ -374,6 +376,11 @@ class CallLog:
     def hold(self, call_id, why):
         self._set(call_id, state="waiting_for_owner", note=str(why)[:500])
 
+    @staticmethod
+    def nothing_new(c, result):
+        """A regular look at a project that found nothing for the owner. Then nobody is told."""
+        return QUIET in (c["message"] or "") and str(result).strip(" .!\n").lower() == "nothing new"
+
     def finish(self, call_id, state, result):
         """End a call and ring the caller back. Ending the same call twice changes nothing."""
         with self.lock:
@@ -385,7 +392,7 @@ class CallLog:
                 self.stops.ended(c, state)
             if self.asked and self.asked.settled(c, result):
                 return self.get(call_id)
-            if c["kind"] == "call" and c["sender"] != OWNER and app_of(c["sender"]) in self.cfg["agents"]:  # an app that was removed is not rung back
+            if c["kind"] == "call" and c["sender"] != OWNER and app_of(c["sender"]) in self.cfg["agents"] and not self.nothing_new(c, result):  # an app that was removed is not rung back
                 text = f"Call {call_id} to {self.name(c['receiver'])} is {state}. You asked: {c['message']}\n\nResult: {result}"
                 self.ring(c["receiver"], c["sender"], text[:self.limits["message_chars"]], c["task"], "callback", call_id, work=self.works.of(c) if self.works else None)
             return self.get(call_id)

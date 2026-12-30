@@ -162,10 +162,11 @@ class Board:
             self.take_back(call)
             self.ring_lead(p, text)
 
-    def create(self, name, folder, goal, lead, members):
+    def create(self, name, folder, goal, lead, members, until=""):
         name, goal = str(name).strip()[:80], str(goal).strip()
         if not name or not goal or len(goal) > 6000:
             raise CallError("a project needs a name and a goal")
+        goal += f"\n\n{until}" * bool(until)
         lead = self.log.book.find(lead)
         members = list(dict.fromkeys([lead, *(self.log.book.find(m) for m in members)]))
         if OWNER in members:
