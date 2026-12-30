@@ -212,7 +212,7 @@ class Stops:
             calls = self.told(row)
             for c in calls:
                 if c["state"] in ("ringing", "answered") and self.log.awake(row["at"]) > LATE or c["state"] in ("failed", "missed"):
-                    out.append((f"stop {row['id']} {c['receiver']}", f"{app_of(c['receiver']).capitalize()} has not confirmed that it stopped"))
+                    out.append((f"stop {row['id']} {c['receiver']}", f"{self.log.nickname(c['receiver'])} has not confirmed that it stopped"))
             if calls and all(c["state"] == "done" for c in calls):
-                out.append((f"stopped {row['id']}", "Your AIs have stopped" if len(calls) > 1 else f"{app_of(calls[0]['receiver']).capitalize()} has stopped"))
+                out.append((f"stopped {row['id']}", "Your AIs have stopped" if len(calls) > 1 else f"{self.log.nickname(calls[0]['receiver'])} has stopped"))
         return out

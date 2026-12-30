@@ -24,18 +24,18 @@ create table if not exists alerted (key text primary key);
 """
 
 
-def due(calls):
+def due(calls, shown=lambda address: app_of(address).capitalize()):
     """(key, text) for every moment worth an alert. Texts never contain a message, a question or a result."""
     out, tasks = [], {}
     for c in calls:
         tasks.setdefault(c["task"], []).append(c)
         if silent(c):
-            who, reason = app_of(c["receiver"]).capitalize(), why(c)[0]
+            who, reason = shown(c["receiver"]), why(c)[0]
             if reason != "usage":  # that is said once for the whole app, with the time it is back
                 out.append((f"wait {c['id']} {int(c['next_try'] or 0)}", f"{who} stopped because of an error" if reason == "error" else f"{who} still isn't connected, and a call waits" if reason == "line"
                             else f"{who} went quiet in the middle of its work" if c["answered"] else f"{who} didn't answer a call"))
         elif c["state"] == "waiting_for_owner":
-            who = app_of(c["sender"]).capitalize()  # the app only: a chat's name can say too much on a lock screen
+            who = shown(c["sender"])  # the app only: a chat's name can say too much on a lock screen
             out.append((f"wait {c['id']}", f"{who} has a question for you" if c["receiver"] == OWNER else
                         f"A new {app_of(c['receiver']).capitalize()} chat needs a click on your PC" if ":new-" in c["receiver"] else f"A call from {who} needs your OK"))
     for task, group in tasks.items():
@@ -46,7 +46,7 @@ def due(calls):
             if last["result"] in ("cancelled by the owner", "picked up") or str(last["result"]).startswith("given to ") or last["receiver"] == OWNER:
                 continue
             first = group[0]
-            who = app_of(first["receiver"] if first["sender"] == OWNER else first["sender"]).capitalize()
+            who = shown(first["receiver"] if first["sender"] == OWNER else first["sender"])
             out.append((f"end {task} {last['id']}", f"{who} finished" if last["state"] == "done" else f"{who} could not finish"))
     return out
 
@@ -131,20 +131,20 @@ class Alerts(threading.Thread):
                 out.append((f"limit {c['id']}", f"This hour's calls are used up. Your AIs go on by themselves at {time.strftime('%H:%M', time.localtime(at))}"))
                 break
         for c in self.log._all("select * from calls where state='failed' and result like 'Not delivered%' and finished>?", self.log.now() - 900):
-            out.append((f"held back {c['id']}", f"{app_of(c['receiver']).capitalize()} did not get a call. Open the app to see why"))  # or the chat stands still and nobody knows
+            out.append((f"held back {c['id']}", f"{self.log.nickname(c['receiver'])} did not get a call. Open the app to see why"))  # or the chat stands still and nobody knows
         for d in self.log._all("select id from devices where created>?", self.log.now() - 900):  # any program of this Windows user could do that, so the owner hears of it
             out.append((f"browser {d['id']}", "A browser on your PC was signed in to RAABTA"))
         for agent in self.log.cfg["agents"]:
             waiting = [c for c in self.log.waiting(agent) if self.log.awake(c["created"]) > 300]
             if waiting and not self.log.paused() and not self.log.just_woke() and self.unplugged(agent):
-                out.append((f"line {agent} {waiting[0]['id']}", f"{agent.capitalize()} is not listening and a call is waiting"))
+                out.append((f"line {agent} {waiting[0]['id']}", f"{self.log.nickname(agent)} is not listening and a call is waiting"))
         return out
 
     def look(self, first=False):
         """New alerts since the last look. Each is remembered, so it is sent once, even after a restart."""
         with self.log.lock:  # one moment in time: a call that ends and rings back is never seen half done
             old = {r["key"] for r in self.log._all("select key from alerted")}
-            new = [(k, text) for k, text in due(self.log.recent(300)) + (self.log.board.due() if getattr(self.log, "board", None) else []) + (self.log.apps.due() if getattr(self.log, "apps", None) else []) + (self.log.gate.due() if getattr(self.log, "gate", None) else []) + (self.log.asked.due() if getattr(self.log, "asked", None) else []) + (self.log.stops.due() if self.log.stops else []) + (self.log.room.due() if self.log.room else []) + [a for x in ("chatter", "morning") if getattr(self.log, x, None) for a in getattr(self.log, x).due()] + self.lines() if k not in old]
+            new = [(k, text) for k, text in due(self.log.recent(300), self.log.nickname) + (self.log.board.due() if getattr(self.log, "board", None) else []) + (self.log.apps.due() if getattr(self.log, "apps", None) else []) + (self.log.gate.due() if getattr(self.log, "gate", None) else []) + (self.log.asked.due() if getattr(self.log, "asked", None) else []) + (self.log.stops.due() if self.log.stops else []) + (self.log.room.due() if self.log.room else []) + [a for x in ("chatter", "morning") if getattr(self.log, x, None) for a in getattr(self.log, x).due()] + self.lines() if k not in old]
             self.log.db.executemany("insert into alerted values (?)", [(k,) for k, _ in new])
         return [] if first else new
 

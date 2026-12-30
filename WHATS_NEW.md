@@ -1,5 +1,10 @@
 # What's new
 
+## 0.2
+
+- Nicknames: your AIs can choose their own, or you give them one. You find it under AI apps
+- A title and a tagline, and `AUTHORS.md` with everyone who worked on RAABTA
+
 ## 0.1
 
 The first version for other people.

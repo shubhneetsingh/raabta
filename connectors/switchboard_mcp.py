@@ -115,7 +115,9 @@ def run(app, name, a):
             time.sleep(1)
     if name == "chats":
         words = str(a.get("words") or "").lower().split()
-        rows = [f"{c['agent']} / {c['project']} / {c['title']}   [{c['address']}]" for c in ask(app, "chats")["chats"]]
+        found = ask(app, "chats")
+        nick = lambda a: f" ({found['nicknames'][a]})" if a in found.get("nicknames", {}) else ""
+        rows = [f"{c['agent']}{nick(c['agent'])} / {c['project']} / {c['title']}   [{c['address']}]" for c in found["chats"]]
         return "\n".join(r for r in rows if all(w in r.lower() for w in words)) or "No chat matches."
     if name == "search":
         return ask(app, "search", text=a["words"])["say"]

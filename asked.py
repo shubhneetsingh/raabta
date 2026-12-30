@@ -545,12 +545,12 @@ class Asked(threading.Thread):
             hit = self.spent(c["receiver"])
             if hit:
                 name, until = app_of(c["receiver"]).capitalize(), hit[1]
-                out[f"spent {name} {int(until or hit[0]) // 600}"] = f"{name}'s usage has run out" + (f". It goes on by itself at {time.strftime('%H:%M', time.localtime(until))}" if until else "")
+                out[f"spent {name} {int(until or hit[0]) // 600}"] = f"{self.log.nickname(c['receiver'])}'s usage has run out" + (f". It goes on by itself at {time.strftime('%H:%M', time.localtime(until))}" if until else "")
         return list(out.items())
 
     def due(self):
         """For the phone alerts. They never say what it wants to do."""
-        return self.out_of_use() + [(f"allow {s['id']}", f"{app_of(s['chat']).capitalize()} waits for you to press Allow on your PC") for s in self.stuck]
+        return self.out_of_use() + [(f"allow {s['id']}", f"{self.log.nickname(s['chat'])} waits for you to press Allow on your PC") for s in self.stuck]
 
     def offer(self, call_id, choices):
         self.log.db.execute("insert or replace into answers values (?,?)", (call_id, json.dumps(choices)))

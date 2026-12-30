@@ -79,9 +79,12 @@ function toast(text) {
 }
 
 // ---- words and names
-const app = n => { const a = n.split(":")[0]; return a[0].toUpperCase() + a.slice(1); };
+const real = n => { const a = n.split(":")[0]; return a[0].toUpperCase() + a.slice(1); }; // the program on your PC
+const nick = n => state?.agents?.find(a => a.name === n.split(":")[0])?.nick;
+const app = n => nick(n) || real(n); // who it is for you
+const both = n => nick(n) ? `${nick(n)} (${real(n)})` : real(n);
 const chat = n => (state?.chats || []).find(c => c.address === n);
-const label = n => n === "owner" ? "You" : n.includes(":new-") ? "New chat" : !n.includes(":") ? app(n) : chat(n)?.title || state?.names?.[n] || "A chat in " + app(n);
+const label = n => n === "owner" ? "You" : n.includes(":new-") ? "New chat" : !n.includes(":") ? app(n) : chat(n)?.title || state?.names?.[n] || "A chat in " + real(n);
 const AI = a => ["claude", "antigravity", "muse", "cursor", "codex"].includes(a) ? "ai-" + a : "ai-x" + [...a].reduce((n, c) => n + c.charCodeAt(0), 0) % 5; // colour class
 const badge = n => { const a = n.split(":")[0]; return h("span", {class: "badge " + (a === "owner" ? "you" : AI(a)), "aria-hidden": "true"}, a === "owner" ? "You" : a[0].toUpperCase() + a[1]); };
 const list = names => names.length < 2 ? names.join("") : names.slice(0, -1).join(", ") + " and " + names.at(-1);
@@ -205,10 +208,10 @@ function standing(w) { // {is: work | held | rest, by, text}
   if (w.stopped) { const slow = w.stopped.waits[0]; return {is: slow ? "work" : "rest", by: slow, text: slow ? `${app(slow)} is stopping` : "Stopped by you", word: slow ? "Stopping" : "Stopped"}; }
   const calls = callsOf(w), ask = calls.find(c => c.state === "waiting_for_owner" && !gone.has("c" + c.id));
   if (ask) return {is: "held", by: ask.receiver === "owner" ? ask.sender : ask.receiver, text: ask.receiver === "owner" ? `${app(ask.sender)} waits for your answer` : ask.silent ? `${app(ask.receiver)} isn't answering`
-    : ask.receiver.includes(":new-") ? `Confirm the new ${app(ask.receiver)} chat on your PC` : "A call waits for your OK", word: ask.receiver === "owner" ? "Asks you" : ask.silent ? "Not answering" : "Waiting for you"};
+    : ask.receiver.includes(":new-") ? `Confirm the new ${real(ask.receiver)} chat on your PC` : "A call waits for your OK", word: ask.receiver === "owner" ? "Asks you" : ask.silent ? "Not answering" : "Waiting for you"};
   if (w.board && boardNeeds(w)) return {is: "held", by: w.lead, text: w.state === "asking" ? "The task list waits for your OK" : "A task needs you", word: "Waiting for you"};
   const empty = w.members.find(m => m.includes(":new-"));
-  if (w.waits && empty) return {is: "held", by: empty, text: `Needs a chat in ${app(empty)}`, word: "No chat yet"};
+  if (w.waits && empty) return {is: "held", by: empty, text: `Needs a chat in ${real(empty)}`, word: "No chat yet"};
   const work = calls.filter(c => c.state === "answered" && c.kind !== "stop" && !c.stopped).at(-1), hold = calls.filter(c => c.stopped).at(-1), ring = calls.filter(c => c.state === "ringing" && !c.held).at(-1);
   if (state.paused && (work || ring)) return {is: "rest", text: "Paused", word: "Paused"};
   if (work?.unread) return {is: "work", by: work.receiver, text: `${app(work.receiver)} hasn't started yet`, word: "Not started"};
@@ -278,7 +281,7 @@ function needs() { // everything that waits for the owner, oldest first
   for (const s of stuck()) out.push({key: "s" + s.id, stuck: s});
   for (const n of state.joins || []) out.push({key: "j" + n, join: n});
   for (const k of state.knocks || []) out.push({key: "k" + k.chat, knock: k});
-  for (const w of state.works) { const empty = w.members.find(m => m.includes(":new-") && (w.waits || app(m) === "Antigravity")); if (empty && !state.calls.some(c => c.receiver === empty)) out.push({key: "n" + w.id, open: w, empty}); }
+  for (const w of state.works) { const empty = w.members.find(m => m.includes(":new-") && (w.waits || real(m) === "Antigravity")); if (empty && !state.calls.some(c => c.receiver === empty)) out.push({key: "n" + w.id, open: w, empty}); }
   for (const x of state.chatter || []) out.push({key: "h" + x.id, chatter: x});
   for (const p of state.projects) if (boardNeeds(p)) out.push({key: "p" + p.id, board: p});
   return out.filter(x => !gone.has(x.key));
@@ -449,7 +452,7 @@ function card(x) {
   if (x.chatter) { const t = x.chatter, w = state.works.find(w => w.id === t.work); return make(t.a, w ? w.name : "", `${app(t.a)} and ${app(t.b)} rang each other ${t.n} times in an hour`, "That's unusually often, and it uses up your allowance. It can be fine when they have a lot to do together.", act("It's fine", "go", "fine", t.id, off), w && act("Stop the project", "line", "chat_stop", t.id, off)); }
   if (x.stuck) { const s = x.stuck; return make(s.chat, works().find(w => w.members.includes(s.chat))?.name || "", `${app(s.chat)} waits for you to press Allow`, `It wants to: ${s.what}\n\nAnswer it on your PC, in the chat "${s.title}". This card then goes away by itself.`, act("OK, I'll do it there", "line", "seen", x.key)); }
   if (x.knock) { const n = x.knock; return make(n.chat, n.project === "Outside of Project" ? "" : n.project, `Let "${n.title}" work with your other AIs?`, `${n.out ? "It wants to ring " + n.other : n.other + " wants to ring it"}${n.more ? `, and ${n.more} more ${n.more > 1 ? "calls wait" : "call waits"}` : ""}:\n${n.text}`, act("Let it in", "go", "chat_in", n.chat, off), act("No", "line", "chat_no", n.chat, off)); }
-  if (x.open) return make(x.empty, x.open.name, `${app(x.empty)} has no chat for this folder yet`, `On your PC, open the folder ${windows(x.open.folder)} in ${app(x.empty)} and send any first message in a new chat. ${x.open.waits ? "The project then starts" : "It then joins"} by itself.\n\nIs the chat already there? Choose it here:`, pickChat(x.open, x.empty) || act("Open project", "line", "open", "w" + x.open.id));
+  if (x.open) return make(x.empty, x.open.name, `${app(x.empty)} has no chat for this folder yet`, `On your PC, open the folder ${windows(x.open.folder)} in ${real(x.empty)} and send any first message in a new chat. ${x.open.waits ? "The project then starts" : "It then joins"} by itself.\n\nIs the chat already there? Choose it here:`, pickChat(x.open, x.empty) || act("Open project", "line", "open", "w" + x.open.id));
   if (x.board) { const p = x.board; return make(p.lead, p.name, p.state === "asking" ? "The task list is ready. Is it OK?" : p.lead_late ? `${label(p.lead)} hasn't started` : "A task needs you", "", act("Look at it", "go", "open", "b" + p.id)); }
   const c = x.call, w = works().find(w => inside(w, c)), name = w ? w.name : c.sender === "owner" ? "" : title(c.sender);
   if (c.receiver === "owner") {
@@ -464,7 +467,7 @@ function card(x) {
   }
   if (c.silent) return make(c.receiver, name, silence(c), [c.why === "usage" && c.until && "It then goes on by itself.", c.why === "line" && "It goes on by itself when the app is connected again.", c.helper && `${app(c.helper)} can do its part, and may then change its files too.`].filter(Boolean).join(" "),
     c.helper && act("Give it to " + app(c.helper), "go", "take_over", c.id), act("Try again", c.helper ? "line" : "go", "approve", c.id), act("Cancel", "line", "cancel", c.id));
-  if (c.receiver.includes(":new-")) return make(c.receiver, name || (c.note || "").replace("new chat for ", ""), `Confirm the new ${app(c.receiver)} chat`, `In the ${app(c.receiver)} window on your PC, confirm the folder and press send.`,
+  if (c.receiver.includes(":new-")) return make(c.receiver, name || (c.note || "").replace("new chat for ", ""), `Confirm the new ${real(c.receiver)} chat`, `In the ${real(c.receiver)} window on your PC, confirm the folder and press send.`,
     act("Open it again", "go", "reopen", c.id, off), act("Cancel", "line", "cancel", c.id));
   return make(c.sender, name, `${app(c.sender)} wants to ring ${label(c.receiver)}`, `Stopped because ${c.note}.\n\n${c.message.slice(0, 400)}`, act("Let it through", "go", "approve", c.id), act("Cancel", "line", "cancel", c.id));
 }
@@ -642,8 +645,8 @@ function drawJoin(w) { // one more AI for this project
   const at = f.chat ?? joinChat(w, f.app), fresh = at.endsWith(":new"), mine = l => (l || []).filter(c => c.agent === f.app), long = c => c.title + (c.project && c.project !== "Outside of Project" && c.project !== c.title ? ` (${c.project})` : "");
   const lead = w.members.find(m => m === w.lead) || w.members[0], pick = (id, now, list) => h("select", {id, "data-now": now}, list.map(([v, t]) => h("option", {value: v, selected: v === now}, t)));
   return h("section", {class: "each join", key: "join", "aria-label": "Add an AI"}, h("b", {}, "Add an AI"),
-    h("div", {class: "tiles", role: "group", "aria-label": "AI apps"}, can.map(a => h("button", {key: a, do: "join_app", "data-v": a, "aria-pressed": String(a === f.app)}, badge(a), app(a)))),
-    !own(f.app) && h("label", {key: "chat " + f.app}, "Chat in " + app(f.app), pick("join-chat", at, [["", "Choose a chat"], [f.app + ":new", "New chat"], ...mine(state.chats).map(c => [c.address, long(c)]), ...mine(state.blocked).map(c => [c.address, long(c) + ", kept out until now"])]),
+    h("div", {class: "tiles", role: "group", "aria-label": "AI apps"}, can.map(a => h("button", {key: a, do: "join_app", "data-v": a, "aria-pressed": String(a === f.app)}, badge(a), both(a)))),
+    !own(f.app) && h("label", {key: "chat " + f.app}, "Chat in " + real(f.app), pick("join-chat", at, [["", "Choose a chat"], [f.app + ":new", "New chat"], ...mine(state.chats).map(c => [c.address, long(c)]), ...mine(state.blocked).map(c => [c.address, long(c) + ", kept out until now"])]),
       fresh && h("span", {class: "soft"}, f.app === "claude" ? "It opens on your PC. You confirm it there once." : "You open the folder there once; the app tells you when.")),
     fresh && !w.folder && h("label", {key: "folder"}, "Folder for the new chat", pick("join-folder", f.folder || "", [["", "Choose a folder"], ...state.folders.map(x => [x.path, last(x.path)])])),
     h("label", {key: "text"}, "What should it do?", h("textarea", {id: "join-text", rows: 2, maxlength: 6000, placeholder: `Leave it empty, and it asks ${app(lead)} for its share`})),
@@ -680,7 +683,7 @@ function talk(calls) { // calls read as one conversation
 function drawBoard(p) {
   const over = p.tasks.filter(t => ["done", "skipped"].includes(t.state)).length, k = p.key, off = busy.has(k);
   const b = (text, cls, does, n) => h("button", {class: cls, do: "board", "data-v": does, "data-n": n, disabled: off}, text);
-  const hand = (does, now, n) => h("div", {class: "hand", key: "hand" + (n || "")}, h("select", {"aria-label": "Give it to"}, state.agents.map(a => h("optgroup", {label: app(a.name)}, [a.name, ...state.chats.filter(c => c.agent === a.name).map(c => c.address)].filter(x => x !== now).map(x => h("option", {value: x}, x.includes(":") ? label(x) : "Main chat"))))), b("Hand it over", "line", does, n));
+  const hand = (does, now, n) => h("div", {class: "hand", key: "hand" + (n || "")}, h("select", {"aria-label": "Give it to"}, state.agents.map(a => h("optgroup", {label: both(a.name)}, [a.name, ...state.chats.filter(c => c.agent === a.name).map(c => c.address)].filter(x => x !== now).map(x => h("option", {value: x}, x.includes(":") ? label(x) : "Main chat"))))), b("Hand it over", "line", does, n));
   return h("div", {class: "board", key: "board"}, h("p", {class: "soft"}, p.tasks.length && p.state === "running" ? `${over} of ${p.tasks.length} tasks done` : BOARD[p.state]), p.tasks.length > 0 && h("progress", {max: p.tasks.length, value: over, "aria-label": "Tasks done"}), p.note && h("p", {class: "words"}, p.note),
     p.lead_late && h("p", {}, `${label(p.lead)} hasn't started. Its usage may have run out. Choose another lead:`), p.lead_late && hand("project_lead", p.lead),
     h("ol", {class: "tasks"}, p.tasks.map(t => { const after = t.after.filter(n => p.tasks.some(x => x.n === n && !["done", "skipped"].includes(x.state)));
@@ -699,7 +702,7 @@ function drawChats() {
   const words = $("find").value.toLowerCase().split(/\s+/).filter(Boolean), all = address(), kept = (state.blocked || []).map(c => ({...c, kept: true}));
   if (ui.filter !== "all" && !state.agents.some(a => a.name === ui.filter)) ui.filter = "all";
   fill($("filters"), [["all", "All"], ...state.agents.map(a => [a.name, app(a.name)])].map(([v, t]) => h("button", {key: v, do: "filter", "data-v": v, "aria-pressed": String(ui.filter === v)}, t)));
-  const fits = [...all, ...kept].filter(c => (ui.filter === "all" || c.agent === ui.filter) && words.every(x => `${c.agent} ${c.project} ${c.title}`.toLowerCase().includes(x)));
+  const fits = [...all, ...kept].filter(c => (ui.filter === "all" || c.agent === ui.filter) && words.every(x => `${c.agent} ${app(c.agent)} ${c.project} ${c.title}`.toLowerCase().includes(x)));
   if (!fits.length) fill($("chat-list"), [h("li", {class: "empty", key: "none"}, "No chat matches. Try fewer words.")]);
   else rows($("chat-list"), fits.map(c => [c.address, [c.title, c.project, ui.picked.has(c.address), c.kept, busy.has("k" + c.address), errors.get("k" + c.address)], c]), c => c.kept
     ? h("li", {class: "item", key: c.address}, badge(c.agent), h("div", {}, h("b", {}, c.title), h("p", {class: "soft"}, app(c.agent) + ", kept out. It can't ring others or be rung"), h("p", {class: "error", role: "alert"}, errors.get("k" + c.address) || "")), act("Let it in", "line", "chat_in", c.address, busy.has("k" + c.address)))
@@ -718,11 +721,13 @@ function drawAis() {
     const k = "x" + a.name, name = app(a.name), deaf = a.status === "unplugged" && a.name === "claude", text = deaf ? a.new ? "Not connected yet. Tap Connect, then send the message that is waiting in Claude on your PC, and allow what it asks."
         : "Not listening. Tap Open, and its chat opens on your PC. If nothing happens there, type \"start listening\" in it."
       : a.name === "antigravity" && a.status === "closed" ? "Closed, opens when rung. The first time, switch RAABTA on in Antigravity under Automations."
-      : a.status === "visits" ? a.seen ? `Connected, last used ${clock(a.seen)}. Calls to it wait until you open it and say "check your calls".` : `Added. Close and reopen ${name} on your PC once, so that it connects.` : STATUS[a.status];
+      : a.status === "visits" ? a.seen ? `Connected, last used ${clock(a.seen)}. Calls to it wait until you open it and say "check your calls".` : `Added. Close and reopen ${real(a.name)} on your PC once, so that it connects.` : STATUS[a.status];
     return h("li", {class: "item", key: a.name}, badge(a.name), ui.sure === k ? [h("div", {}, h("b", {}, `Remove ${name}?`), h("p", {}, `It is disconnected, and what it is doing for others stops. Its chats and files stay.`)), act("Remove", "line danger", "app_off", a.name, busy.has(k)), act("Keep", "plain", "sure", "")]
-      : [h("div", {}, h("b", {}, name), h("p", {}, text), h("p", {class: "error", role: "alert"}, errors.get(k) || "")), deaf && act(a.new ? "Connect" : "Open", "go", a.new ? "claude_new" : "claude_open", a.name, busy.has(k)), act("Remove", "plain", "sure", k)]);
+      : ui.sure === "nick " + a.name ? h("div", {class: "called"}, h("label", {}, `What do you want to call ${real(a.name)}?`, h("input", {id: "nick", maxlength: 24, autocomplete: "off", placeholder: real(a.name)})),
+          h("p", {class: "error", role: "alert"}, errors.get(k) || ""), h("div", {class: "acts"}, act("Save", "go", "nick_save", a.name, busy.has(k)), act("Let it choose", "line", "nick_ask", a.name, busy.has(k)), act("Cancel", "plain", "sure", "")))
+      : [h("div", {}, h("b", {}, name), a.nick && h("p", {}, real(a.name)), h("p", {}, text), h("p", {class: "error", role: "alert"}, errors.get(k) || "")), h("div", {class: "acts does"}, deaf && act(a.new ? "Connect" : "Open", "go", a.new ? "claude_new" : "claude_open", a.name, busy.has(k)), act("Name", "plain", "nick_open", a.name), act("Remove", "plain", "sure", k))]);
   }));
-  const row = (n, text, button) => h("li", {class: "item", key: n}, n === "+" ? h("span", {class: "badge", "aria-hidden": "true"}, "+") : badge(n), h("div", {}, h("b", {}, n === "+" ? "Another AI" : app(n)), h("p", {}, text), h("p", {class: "error", role: "alert"}, errors.get("x" + n) || "")), button);
+  const row = (n, text, button) => h("li", {class: "item", key: n}, n === "+" ? h("span", {class: "badge", "aria-hidden": "true"}, "+") : badge(n), h("div", {}, h("b", {}, n === "+" ? "Another AI" : real(n)), h("p", {}, text), h("p", {class: "error", role: "alert"}, errors.get("x" + n) || "")), button);
   fill($("can-add"), [...(state.can_add || []).filter(a => !a.pair || !line || !state.agents.some(x => x.name === a.name)).map(a => a.off ? row(a.name, !a.fresh ? "Disconnected by you. Its chats are still there" : a.name === "muse" ? "Runs on its own computer, so it needs the line to your phone" : "Not found on your PC when RAABTA was set up", act("Add", "go", "app_on", a.name, busy.has("x" + a.name)))
     : a.pair ? row(a.name, line ? "Connect it in the app on your PC" : "Runs on its own computer. Copy one message into it", !line && act("Connect", "go", "app_pair", a.name, busy.has("x" + a.name)))
     : row(a.name, a.found ? "Found on your PC" : "Not on your PC yet. Install it there and open it once", a.found && act("Add", "go", "app_add", a.name, busy.has("x" + a.name)))),
@@ -781,11 +786,11 @@ function drawSheet() {
   if (box.value !== f.folder) box.value = f.folder;
   $("folder-path").hidden = f.folder !== "path";
   $("folder-note").textContent = f.folder === "path" ? "" : f.folder === "new" ? (state.root ? `Made in ${windows(state.root)}, with the project's name.` : "") : windows(f.folder);
-  fill($("who"), appsNow().map(a => h("button", {key: a.name, do: "who", "data-v": a.name, "aria-pressed": String(f.who.includes(a.name))}, badge(a.name), app(a.name))));
+  fill($("who"), appsNow().map(a => h("button", {key: a.name, do: "who", "data-v": a.name, "aria-pressed": String(f.who.includes(a.name))}, badge(a.name), both(a.name))));
   const long = c => c.title + (c.project && c.project !== "Outside of Project" && c.project !== c.title ? ` (${c.project})` : "");
   fill($("which"), f.who.filter(a => !own(a)).map(a => { const at = seat(a), mine = l => (l || []).filter(c => c.agent === a), there = at === a + ":new" && f.folder !== "new" && chatsIn(f.folder, a)[0];
     const can = [["", "Choose a chat"], [a + ":new", "New chat"], ...mine(f.chats).map(c => [c.address, long(c)]), ...mine(f.kept).map(c => [c.address, long(c) + ", kept out until now"])];
-    return h("label", {key: a}, "Chat in " + app(a), h("select", {"data-app": a, "data-now": at}, can.map(([v, t]) => h("option", {value: v, selected: v === at}, t))),
+    return h("label", {key: a}, "Chat in " + real(a), h("select", {"data-app": a, "data-now": at}, can.map(([v, t]) => h("option", {value: v, selected: v === at}, t))),
       at === a + ":new" && h("span", {}, a === "claude" ? "It opens on your PC. You confirm it there once." : there ? `It uses "${label(there)}", the chat it already has in this folder.` : "You open the folder there once; the app tells you when.")); }));
   for (const s of $("which").querySelectorAll("select")) if (s.value !== s.dataset.now) s.value = s.dataset.now;
   if (!f.who.includes(f.lead)) f.lead = f.who[0] || "";
@@ -805,7 +810,7 @@ $("sheet").onsubmit = async ev => {
   ev.preventDefault();
   const f = form, error = $("sheet-error"), goal = $("goal").value.trim(), name = $("name").value.trim(), button = $("start");
   const empty = f.who.find(a => !seat(a)), fresh = f.who.some(a => seat(a).endsWith(":new"));
-  error.textContent = !f.who.length ? "Pick at least one AI." : empty ? `Choose a chat in ${app(empty)}.` : fresh && !goal ? "Say what they should do, so that the new chat can start." : fresh && f.folder === "path" && !$("folder-path").value.trim() ? "Write the folder's path." : "";
+  error.textContent = !f.who.length ? "Pick at least one AI." : empty ? `Choose a chat in ${real(empty)}.` : fresh && !goal ? "Say what they should do, so that the new chat can start." : fresh && f.folder === "path" && !$("folder-path").value.trim() ? "Write the folder's path." : "";
   if (error.textContent || button.disabled) return;
   button.disabled = true; button.textContent = "Starting";
   try {
@@ -879,7 +884,7 @@ const DO = {
   join_app(v) { ui.join = {...ui.join, app: v, chat: undefined}; errors.delete("add" + ui.project); drawNow(); },
   async join_go(v) {
     const w = find(v), f = ui.join, k = "add" + v, at = f.chat ?? joinChat(w, f.app), fresh = at.endsWith(":new");
-    errors.set(k, !at ? `Choose a chat in ${app(f.app)}.` : fresh && !w.folder && !f.folder ? "Choose a folder for the new chat." : "");
+    errors.set(k, !at ? `Choose a chat in ${real(f.app)}.` : fresh && !w.folder && !f.folder ? "Choose a folder for the new chat." : "");
     if (errors.get(k)) return drawNow();
     if (await slow(k, "work_join", {id: w.id, member: at, text: $("join-text").value.trim(), folder: f.folder}, fresh && f.app === "claude" ? "Opened on your PC. Confirm it there" : fresh ? "Added. Open its chat on your PC" : app(f.app) + " is in this project")) { ui.join = null; drawNow(); }
   },
@@ -904,13 +909,16 @@ const DO = {
     if (await slow(p.key, v, body, "Done") && v === "project_change" && $("change")) $("change").value = "";
   },
   filter(v) { ui.filter = v; drawNow(); }, pick(v) { ui.picked.has(v) ? ui.picked.delete(v) : ui.picked.add(v); $("ring-error").textContent = ""; drawNow(); },
+  nick_open(v) { errors.delete("x" + v); ui.sure = "nick " + v; drawNow(); $("nick").value = nick(v) || ""; $("nick").select(); },
+  async nick_save(v) { const name = $("nick").value.trim(); if (await slow("x" + v, "nick", {agent: v, name}, name ? "Saved" : "Its own name again")) ui.sure = ""; draw(); },
+  async nick_ask(v) { if (await slow("x" + v, "nick_ask", {agent: v}, real(v) + " is asked to choose")) ui.sure = ""; draw(); },
   async app_off(v) { await slow("x" + v, "app_remove", {name: v}, app(v) + " removed"); ui.sure = ""; draw(); },
   claude_new(v) { slow("x" + v, "claude_new", {}, "Opening Claude on your PC"); }, claude_open(v) { slow("x" + v, "claude_open", {}, "Opening Claude on your PC"); },
   update_open() { slow("update", "update_open", {}, "Opening the page on your PC"); }, update_later(v) { localStorage.setItem("later", v); draw(); },
   app_on(v) { slow("x" + v, "app_on", {name: v}, app(v) + " added"); }, app_add(v) { slow("x" + v, "app_add", {name: v}, app(v) + " added"); },
   async app_pair(v) {
     const r = await slow("x" + v, "relay_pair", {agent: v}, "Message made");
-    if (r?.message) { copy(r.message, `Paste it into ${app(v)} within 10 minutes. It works once, so don't share it.`); setTimeout(() => { $("copy-text").hidden = true; $("copy-text").value = $("copied").textContent = ""; }, 600000); }
+    if (r?.message) { copy(r.message, `Paste it into ${real(v)} within 10 minutes. It works once, so don't share it.`); setTimeout(() => { $("copy-text").hidden = true; $("copy-text").value = $("copied").textContent = ""; }, 600000); }
   },
   async app_other() { const r = await slow("x+", "setup_message", {}, "Message made"); if (r?.message) copy(r.message, "Paste it into the AI app you want to add. You then let it in under Home."); },
   limit(v) { const now = perHour(); setLimit(Math.min(100, Math.max(5, +v > 0 ? Math.floor(now / 5) * 5 + 5 : Math.ceil(now / 5) * 5 - 5))); },
@@ -924,6 +932,7 @@ const DO = {
 };
 document.addEventListener("click", e => { const b = e.target.closest("[data-do]"); if (b && !b.disabled && state) DO[b.dataset.do](b.dataset.v, b); });
 document.addEventListener("keydown", e => {
+  if (e.key === "Enter" && e.target.id === "nick") { e.preventDefault(); return document.querySelector("[data-do=nick_save]")?.click(); }
   if (e.key === "Escape") { if (looking_at) DO.look_close(); else if (ui.sheet) DO.close(); else if (ui.write) DO.write(0); }
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing && wide.matches && ["message", "tell-text"].includes(e.target.id)) { e.preventDefault(); e.target.form.requestSubmit(); }
 });

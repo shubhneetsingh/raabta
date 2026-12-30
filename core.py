@@ -12,7 +12,7 @@ import rules
 from hide import hide
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-VERSION = "0.1"
+VERSION = "0.2"
 OWNER = "owner"
 STOP = re.compile(r"\b(?:stop|pause|cancel|roko|ruko|rok do|band kar\w*)\b", re.I)  # an order to stop never waits, in English or Hinglish
 GIVEN = "The owner gave this step to Antigravity"
@@ -88,6 +88,7 @@ class CallLog:
         self.asked = None  # and questions asked only in a chat
         self.cover = None  # and who takes over when one goes silent
         self.stops = None  # and what the owner stopped
+        self.names = None  # and what they are called
         self.updates = None  # whether a newer version is out
         self.places = None  # and which folders are the owner's work
         self.room = None  # and whether the PC's memory is full
@@ -115,6 +116,10 @@ class CallLog:
         cols = ", ".join(f"{k}=?" for k in values)
         with self.lock:
             self.db.execute(f"update calls set {cols} where id=?", (*values.values(), call_id))
+
+    def nickname(self, address):
+        """What the owner calls this app: its nickname, or its own name."""
+        return self.names.shown(address) if self.names else app_of(address).capitalize()
 
     def get(self, call_id):
         rows = self._all("select * from calls where id=?", call_id)

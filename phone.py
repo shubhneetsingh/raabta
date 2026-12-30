@@ -99,8 +99,10 @@ def main():
         return print(me()[0], bool(me()[1]), sorted(k for k in os.environ if "ANTIGRAVITY" in k or "CONVERSATION" in k or "TRAJECTORY" in k or "CASCADE" in k))
     if a[:1] == ["chats"]:
         words = " ".join(a[1:]).lower().split()
-        for c in send("/chats", key=key_of(me()[0]))["chats"]:
-            row = f"{c['agent']} / {c['project']} / {c['title']}"
+        found = send("/chats", key=key_of(me()[0]))
+        for c in found["chats"]:
+            nick = found.get("nicknames", {}).get(c["agent"])
+            row = f"{c['agent']}{f' ({nick})' if nick else ''} / {c['project']} / {c['title']}"
             if all(w in row.lower() for w in words):
                 print(f"{row}   [{c['address']}]")
         return None

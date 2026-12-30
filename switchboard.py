@@ -26,6 +26,7 @@ from book import Book
 from gate import Gate
 from core import HERE, OWNER, CallError, CallLog, app_of, asks, is_chat, keep_settings, load_config, phone_command, prompt, with_answers
 from hide import hide
+from names import Names
 from unseen import carries, visible
 from opener import AppOpener, open_app
 from plans import Plans
@@ -286,6 +287,10 @@ def app_action(log, action, b):
         return {"id": log.cover.take_over(b["id"])["id"]}
     if action == "back":
         return {"id": log.cover.back(b["chat"])["id"]}
+    if action == "nick":
+        return {"name": log.names.give(b["agent"], b["name"], OWNER)}
+    if action == "nick_ask":
+        return {"id": log.names.ask(b["agent"])["id"]}
     if action.startswith("app_") and getattr(log, "apps", None):
         return log.apps.owner(action, b["name"])
     if action.startswith("chat_"):
@@ -339,11 +344,13 @@ def call_action(log, action, c, b):
         log.still_working(c["id"], b["text"])
         return {"say": f"Noted. Call {c['id']} stays open." + ("" if str(b["text"]).strip().lower() == "started" else news_for(log, c))}
     if action == "hang_up":
-        question_in_result(log, c, b["text"])
+        if not (log.names and log.names.answered(c, b["text"])):
+            question_in_result(log, c, b["text"])
         done = log.finish(c["id"], "done", b["text"])
         say(f"call {c['id']}: {done['state']}")
         return {"say": f"Call {c['id']} is {done['state']}." + ("" if c["state"] in ("done", "failed", "missed") else news_for(log, c, True))}
     if action in ("ring", "ask_owner"):
+        b = log.names.ring(b) if log.names else b
         held = action == "ring" and log.gate and log.gate.held(c["receiver"], b["to"], b["text"])
         if held:
             return {"say": held}
@@ -407,11 +414,13 @@ def start_call(log, sender, b):
 
 def chat_call(log, agent, chat, b):
     """A chat on this PC starts a call. If the owner kept it out, the owner is asked first and the call waits."""
+    b = log.names.ring(b) if log.names else b
     held = log.gate and log.gate.blocked(f"{agent}:{chat}") and log.gate.held(f"{agent}:{chat}", b["to"], b["text"])
     return {"say": held} if held else start_call(log, log.book.caller(agent, chat), b)
 
 
 def place_call(log, sender, b):
+    b = log.names.ring(b) if log.names else b
     held = log.gate and log.gate.held(sender, b["to"], b["text"])
     if held:
         return {"say": held}
@@ -438,7 +447,7 @@ def chat_list(log):
             for n, s in log.cfg["agents"].items() if s["connector"] == "mcp"]
     apps += [{"address": n, "agent": n, "project": "outside this PC", "title": s.get("about", "one line for everything")}
              for n, s in log.cfg["agents"].items() if s["connector"] == "relay" and log.book.reachable(n)]
-    return {"chats": apps + [{k: c[k] for k in ("address", "agent", "project", "title")} for c in log.book.chats()], "problem": log.book.problem}
+    return {"nicknames": log.names.all() if log.names else {}, "chats": apps + [{k: c[k] for k in ("address", "agent", "project", "title")} for c in log.book.chats()], "problem": log.book.problem}
 
 
 SERVICES = {"search": "finds old calls of yours and of your projects: call search \"<words>\"",
@@ -514,7 +523,7 @@ def app_state(log, openers, count=80, longest=None, relay=None):
         end = log.stopped(c)
         return {"stopped": end} if end else {}
     at_work = {c["receiver"] for c in calls if c["state"] == "answered" and not log.stopped(c)}
-    asked = log.asked.view() if log.asked else {}
+    asked, nicks = log.asked.view() if log.asked else {}, log.names.all() if log.names else {}
     projects = log.board.view(300 if longest else 3000)
     works, projects_all = (log.works.view(), log.works.all()) if log.works else ([], [])
     mains = {c["agent"]: c["title"] for c in log.book.everything() if c["id"] == log.book.main(c["agent"])}
@@ -526,7 +535,7 @@ def app_state(log, openers, count=80, longest=None, relay=None):
             **({"works": works, "folders": log.works.folders(), "root": log.works.root()} if log.works else {}),
             "projects": projects, "joins": [r["name"] for r in log.apps.asking()] if getattr(log, "apps", None) else [], "can_add": log.apps.can_add() if getattr(log, "apps", None) else [], "away": away, "per_hour": log.per_hour(), "paused": log.paused(), "full": bool(log.room and log.room.full), "update": log.updates.view() if log.updates else None, "plans": log.plans.view() if getattr(log, "plans", None) else [], "chatter": log.chatter.view() if getattr(log, "chatter", None) else [], "morning": log.morning.view() if getattr(log, "morning", None) else None, "stopping": (log.stops.view() or {}).get("waits", []) if log.stops else [],
             "calls": [{**{k: cut(v) for k, v in {**{k: c[k] for k in SHOWN}, **(log.show.view(c) if log.show else {})}.items()}, "work": log.works.of(c, projects_all) if log.works else None, **({"also": json.loads(c["also"])} if c["also"] else {}), **({"helper": log.cover.helper(c), "silent": True, "why": why(c)[0], "until": why(c)[1]} if log.cover and silent(c) else {}), **({"asked": asked[c["id"]]} if c["id"] in asked else {}), **later(c), **unread(c), **stopped(c)} for c in calls],
-            "agents": [{"name": n, "status": status(n), "main": mains.get(n), "listed": bool(log.book.own(n)), **({"new": True} if n == "claude" and cfg_connector(log, n) == "chat" and operator_missing(log) else {}), **({"seen": log.apps.state(n)["seen"]} if cfg_connector(log, n) == "mcp" and getattr(log, "apps", None) else {})} for n in log.cfg["agents"] if log.book.reachable(n)]}
+            "agents": [{"name": n, **({"nick": nicks[n]} if n in nicks else {}), "status": status(n), "main": mains.get(n), "listed": bool(log.book.own(n)), **({"new": True} if n == "claude" and cfg_connector(log, n) == "chat" and operator_missing(log) else {}), **({"seen": log.apps.state(n)["seen"]} if cfg_connector(log, n) == "mcp" and getattr(log, "apps", None) else {})} for n in log.cfg["agents"] if log.book.reachable(n)]}
 
 
 def operator_missing(log):
@@ -788,6 +797,7 @@ def main():
     log.name = log.book.name
     log.board = Board(log, say)
     log.apps = Apps(log, DATA, say)
+    log.names = Names(log, say)
     log.partners = Partners(log, say)
     log.cover = Cover(log, say)
     log.works = Works(log, say)

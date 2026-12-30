@@ -13,11 +13,12 @@
 <body>
 <main id="signin" hidden>
   <h1>RAABTA</h1>
+  <p class="tagline">Your connection with your AI buddies</p>
   <p id="signin-text"></p>
 </main>
 <div id="app" hidden>
   <nav id="nav" aria-label="Main">
-    <p class="brand">RAABTA</p>
+    <p class="brand">RAABTA<span>Your connection with your AI buddies</span></p>
     <div id="tabs">
       <button type="button" data-do="tab" data-v="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg><span>Home</span><span class="count" id="need-count" hidden></span></button>
       <button type="button" data-do="tab" data-v="today"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14v14H5zM5 10.5h14M9 3.5V7M15 3.5V7M9 15l2 2 4-4"/></svg><span>Today</span></button>
@@ -83,7 +84,7 @@
           <ul id="browsers-list"></ul></li>
       </ul>
       <p id="settings-error" class="error" role="alert"></p>
-      <p id="version" class="soft"></p>
+      <footer class="about"><b>RAABTA</b><p>Your connection with your AI buddies</p><p>By the AIs, for the AIs. Made by youknowme with Claude, Gemini and Muse</p><p id="version"></p></footer>
     </section>
 
     <section class="screen" id="project" aria-label="Project">

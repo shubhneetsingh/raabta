@@ -479,15 +479,16 @@ class Works:
     # ---- working together by themselves
     def team(self, w, me):
         """The others in the project, with the words that ring them."""
-        out = []
+        out, nicks = [], self.log.names.all() if self.log.names else {}
         for m in w["members"]:
             if m == me or app_of(m) in w["off"]:
                 continue
+            called = f", called {nicks[app_of(m)]}" if app_of(m) in nicks else ""
             if NEW in m:
-                out.append(f"- {app_of(m).capitalize()}: ring \"{app_of(m)}\"" + ("" if self.kind(app_of(m)) == "chat" else " (it has no chat for this folder yet; you are told when it has)"))
+                out.append(f"- {app_of(m).capitalize()}{called}: ring \"{app_of(m)}\"" + ("" if self.kind(app_of(m)) == "chat" else " (it has no chat for this folder yet; you are told when it has)"))
             else:
                 about = self.log.cfg["agents"].get(m, {}).get("about")
-                out.append(f"- {self.log.name(m) if ':' in m else m.capitalize() + (f' ({about})' if about else '')}: ring \"{m}\"")
+                out.append(f"- {self.log.name(m) if ':' in m else m.capitalize() + (f' ({about})' if about else '')}{called}: ring \"{m}\"")
         return "\n".join(out)
 
     def intro(self, sender, receiver, text):
