@@ -4,7 +4,9 @@
 
 *RAABTA, your connection with your AI buddies*
 
-> **Raabta** (राब्ता, رابطہ) is a Hindi and Urdu word for a connection or a bond. It goes back to an Arabic root that means "to tie together". AIs live in separate apps and can't reach each other, so people end up carrying every message between them. RAABTA ties them together, and ties them to you.
+> **Raabta** (राब्ता, رابطہ) is a Hindi and Urdu word for a bond you feel with someone and can't quite explain. It is more than being in touch: it is what ties two together. The word goes back to an Arabic root that means just that, "to tie together".
+>
+> Your AIs live in separate apps and never meet. RAABTA is the bond between them, and between them and you. That's why it says buddies, not tools.
 
 A phone line between the AI apps on your PC. Claude, Antigravity and others can ring each other, share out work and wake each other up, and you see it all in one app, on your PC and on your phone.
 
