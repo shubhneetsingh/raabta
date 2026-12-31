@@ -20,10 +20,14 @@ class Stops:
         self.log, self.say = log, say
         log.db.execute("create table if not exists stops (id integer primary key, work integer, at real, lifted real)")
         if not any(r["name"] == "who" for r in log.db.execute("pragma table_info(stops)")):
-            log.db.execute("alter table stops add column who text")  # one app that was switched off for the project; empty is everybody
+            log.db.execute("alter table stops add column who text")  # one AI that was switched off for the project; empty is everybody
         if not any(r["name"] == "went_on" for r in log.db.execute("pragma table_info(stops)")):
             log.db.execute("alter table stops add column went_on integer")  # 1: the owner pressed Continue. A stop also ends when its project is removed
             log.db.execute("update stops set went_on=1 where lifted is not null and (work=0 or work in (select id from works where hidden is null or hidden=0))")
+        for r in log._all("select s.id, s.who, w.members from stops s join works w on w.id=s.work where s.lifted is null and s.who is not null"):  # until 0.5 an app's name was enough
+            found = [m for m in json.loads(r["members"]) if app_of(m) == r["who"]]
+            if found:
+                log.db.execute("update stops set who=? where id=?", (found[0], r["id"]))
         log.db.execute("create table if not exists stop_calls (call integer primary key, stop integer)")
         log.db.execute("create table if not exists set_aside (call integer primary key, stop_call integer)")  # work that was begun and rings again
 
@@ -45,7 +49,7 @@ class Stops:
             return None
         row = on.get(ALL)
         if not row and off:
-            row = next((r for r in off if r["who"] == app_of(call["receiver"]) and self.about_this(call, self.log.works.get(r["work"]))), None)
+            row = next((r for r in off if r["who"] == call["receiver"] and self.about_this(call, self.log.works.get(r["work"]))), None)
         if not row:
             row = on.get(self.log.works.of(call)) or next((on[w["id"]] for w in self.log.works.all() if w["id"] in on and ":" in call["receiver"] and call["receiver"] in w["members"]), None)
         new = call["sender"] == OWNER and call["kind"] != "task" and row and call["created"] > row["at"]  # what the owner writes after it still arrives
@@ -57,9 +61,9 @@ class Stops:
             return ""
         for r in self.log._all("select * from stops where went_on=1 and lifted>? order by lifted desc", self.log.now() - FRESH):
             w = self.log.works.get(r["work"]) if r["work"] else None
-            if (not r["who"] or r["who"] == app_of(call["receiver"])) and self.about_this(call, w):
+            if (not r["who"] or r["who"] in (call["receiver"], app_of(call["receiver"]))) and self.about_this(call, w):
                 name, off, on = w["name"] if w else "everything", *(time.strftime("%H:%M", time.localtime(t)) for t in (r["at"], r["lifted"]))
-                return (f"The owner switched {r['who'].capitalize()} off for {name} at {off} and on again at {on}, so this call may go on." if r["who"] else
+                return (f"The owner switched {self.log.works.label(w, r['who'])} off for {name} at {off} and on again at {on}, so this call may go on." if r["who"] else
                         f"The owner pressed Stop for {name} at {off} and Continue at {on}, so this call may go on.")
         return ""
 
@@ -80,7 +84,7 @@ class Stops:
 
     # ---- the owner's two buttons
     def press(self, work=ALL, who=None):
-        """who: only this app, because the owner switched it off for the project."""
+        """who: only this AI, because the owner switched it off for the project."""
         log = self.log
         with log.lock:
             if self.find(work, who):
@@ -88,9 +92,9 @@ class Stops:
             w = log.works.get(work) if work else None
             log.db.execute("insert into stops (work, at, who) values (?,?,?)", (work, log.now(), who))
             row = self.find(work, who)
-            open_ = [c for c in log._all("select * from calls where state='answered' and receiver<>? and kind<>'stop'", OWNER) if self.about_this(c, w) and who in (None, app_of(c["receiver"]))]
+            open_ = [c for c in log._all("select * from calls where state='answered' and receiver<>? and kind<>'stop'", OWNER) if self.about_this(c, w) and who in (None, c["receiver"])]
             chats = {m for x in ([w] if w else [x for x in log.works.all() if not x["hidden"]]) for m in x["members"]} | {c["receiver"] for c in open_}
-            busy = [m for m in sorted(chats) if ":new-" not in m and who in (None, app_of(m)) and (  # one that does nothing now is not woken only to stop
+            busy = [m for m in sorted(chats) if ":new-" not in m and who in (None, m) and (  # one that does nothing now is not woken only to stop
                 any(c["receiver"] == m and not log.stopped(c) for c in open_) or ":" in m and log.asked and log.asked.at_work(m))]
             for m in busy:
                 name = f"the project {w['name']}" if w else "everything"
@@ -103,8 +107,8 @@ class Stops:
                            ",".join(str(c["id"]) for c in log._all("select * from calls where state='ringing' and tries>0") if self.held(c)))
             if who:  # the others don't wait for it: they get their calls back and go on
                 for c in log._all("select * from calls where kind='call' and sender<>? and state in ('ringing','answered')", OWNER):
-                    if app_of(c["receiver"]) == who and self.about_this(c, w):
-                        log.finish(c["id"], "done", f"The owner has switched {who.capitalize()} off for {w['name']}, so it did not do this. Do its part yourself if it is needed, or leave it and say so in your result.")
+                    if c["receiver"] == who and self.about_this(c, w):
+                        log.finish(c["id"], "done", f"The owner has switched {log.works.label(w, who)} off for {w['name']}, so it did not do this. Do its part yourself if it is needed, or leave it and say so in your result.")
             told = self.view(work, who)
             self.say(f"{f'{who} switched off' if who else 'stop pressed'} for {w['name'] if w else 'everything'}: {len(told['waits'])} at work")
             return told
@@ -125,7 +129,7 @@ class Stops:
                 kept = log._all("select a.call from set_aside a join calls c on c.id=a.call where a.stop_call=? and c.state='ringing'", c["id"])
                 if c["state"] in ("ringing", "answered"):
                     log._set(c["id"], state="failed", result="picked up", finished=log.now())  # nothing to show
-                if not button or c["state"] == "ringing" and not c["tries"] or c["state"] == "missed" or kept or not who and any(r["who"] == app_of(c["receiver"]) and work in (ALL, r["work"]) for r in self.singles()):
+                if not button or c["state"] == "ringing" and not c["tries"] or c["state"] == "missed" or kept or not who and any(r["who"] == c["receiver"] and work in (ALL, r["work"]) for r in self.singles()):
                     continue  # it never heard of it, or its own calls ring again and say so
                 log.ring(OWNER, c["receiver"], work=work or None, message=f"{ON if who else GOES_ON} for {name}. Carry on where you left off."
                          + (f" When you stopped, you said: {str(c['result'])[:1500]}" if c["state"] == "done" else "") + "\nIf nothing is left to do, just finish this call.")
@@ -169,7 +173,7 @@ class Stops:
         """What an AI reads when it rings somebody in a stopped project."""
         row = self.row(call)
         if row and row["who"]:
-            return f"The owner has switched {row['who'].capitalize()} off for this project, so call {call['id']} waits until they switch it on. Do not wait for it."
+            return f"The owner has switched {self.log.works.label(self.log.works.get(row['work']), row['who'])} off for this project, so call {call['id']} waits until they switch it on. Do not wait for it."
         return f"The owner has stopped this work, so call {call['id']} waits until they press Continue. Start nothing new, and do not wait for it." if self.held(call) else ""
 
     # ---- afterwards
@@ -202,7 +206,7 @@ class Stops:
             elif log.awake(c["answered"]) > GIVE_UP:
                 log.finish(c["id"], "failed", f"{log.name(c['receiver'])} did not say that it stopped")
         for r in self.singles():  # taken out of the project for good: over as soon as it has stopped
-            if r["who"] not in {app_of(m) for m in log.works.get(r["work"])["members"]} and not self.view(r["work"], r["who"])["waits"]:
+            if r["who"] not in log.works.get(r["work"])["members"] and not self.view(r["work"], r["who"])["waits"]:
                 self.lift(r["work"], r["who"], button=False)
 
     def due(self):

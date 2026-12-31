@@ -104,7 +104,10 @@ class Plans:
         if len(parts) not in (3, 4):
             raise CallError(HOW)
         app, _, name = parts[1].partition(" in ")
-        found = [(w, m) for w in mine for m in w["members"] if app_of(m) == app.strip().lower() and m != agent and NEW not in m and (not name or w["name"].lower() == name.strip().lower())]
+        found = [(w, m) for w in mine for m in w["members"] if app.strip().lower() in (app_of(m), m.lower()) and m != agent and NEW not in m and (not name or w["name"].lower() == name.strip().lower())]
+        if len(found) > 1 and len({w["id"] for w, m in found}) == 1:
+            w = found[0][0]
+            raise CallError(f"{app.strip().capitalize()} has {len(found)} chats in {w['name']}. Write the one you mean by its address: " + "; ".join(f"{m} in {w['name']} = {log.name(m)}" for _, m in found))
         if len(found) != 1:
             raise CallError(f"say which AI and which project, for example: claude in {mine[0]['name'] if mine else '<project>'}. Your projects: {', '.join(w['name'] for w in mine) or 'none'}")
         try:
@@ -128,7 +131,7 @@ class Plans:
     def waits(self, p, w):
         """It is time, but the owner stopped this for now. Then it runs once when that is over."""
         log = self.log
-        return log.paused() or app_of(p["who"]) in w["off"] or bool(log.stops and log.stops.view(w["id"]))
+        return log.paused() or p["who"] in w["off"] or bool(log.stops and log.stops.view(w["id"]))
 
     def step(self):
         for p in self.rows():

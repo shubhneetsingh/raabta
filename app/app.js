@@ -89,6 +89,10 @@ const app = n => nick(n) || real(n); // who it is for you
 const both = n => nick(n) ? `${nick(n)} (${real(n)})` : real(n);
 const chat = n => (state?.chats || []).find(c => c.address === n);
 const label = n => n === "owner" ? "You" : n.includes(":new-") ? "New chat" : !n.includes(":") ? app(n) : chat(n)?.title || state?.names?.[n] || "A chat in " + real(n);
+const kin = n => n.split(":")[0];
+const crowd = (w, n) => n.includes(":") && !!w && w.members.filter(m => kin(m) === kin(n)).length > 1; // the project has several chats of this AI
+const brief = t => t.length > 28 ? t.slice(0, 27).trimEnd() + "\u2026" : t;
+const called = (w, n) => crowd(w, n) ? `${app(n)} (${brief(label(n))})` : app(n); // then the chat's name says which one
 const AI = a => ["claude", "antigravity", "muse", "cursor", "codex"].includes(a) ? "ai-" + a : "ai-x" + [...a].reduce((n, c) => n + c.charCodeAt(0), 0) % 5; // colour class
 const badge = n => { const a = n.split(":")[0]; return h("span", {class: "badge " + (a === "owner" ? "you" : AI(a)), "aria-hidden": "true"}, a === "owner" ? "You" : (([one, two = ""]) => one.toUpperCase() + two)([...app(a)])); }; // the first letters of the name you know it by
 const list = names => names.length < 2 ? names.join("") : names.slice(0, -1).join(", ") + " and " + names.at(-1);
@@ -208,25 +212,25 @@ const boardNeeds = p => p.state === "asking" || p.lead_late || p.tasks.some(t =>
 const stuck = () => (state.stuck || []).filter(s => !gone.has("s" + s.id)); // Claude waits for a click on Allow
 function standing(w) { // {is: work | held | rest, by, text}
   const allow = stuck().find(s => w.members.includes(s.chat));
-  if (allow) return {is: "held", by: allow.chat, text: `${app(allow.chat)} waits for you to press Allow`, word: "Press Allow"};
-  if (w.stopped) { const slow = w.stopped.waits[0]; return {is: slow ? "work" : "rest", by: slow, text: slow ? `${app(slow)} is stopping` : "Stopped by you", word: slow ? "Stopping" : "Stopped"}; }
+  if (allow) return {is: "held", by: allow.chat, text: `${called(w, allow.chat)} waits for you to press Allow`, word: "Press Allow"};
+  if (w.stopped) { const slow = w.stopped.waits[0]; return {is: slow ? "work" : "rest", by: slow, text: slow ? `${called(w, slow)} is stopping` : "Stopped by you", word: slow ? "Stopping" : "Stopped"}; }
   const calls = callsOf(w), ask = calls.find(c => c.state === "waiting_for_owner" && !gone.has("c" + c.id));
-  if (ask) return {is: "held", by: ask.receiver === "owner" ? ask.sender : ask.receiver, text: ask.receiver === "owner" ? `${app(ask.sender)} waits for your answer` : ask.silent ? `${app(ask.receiver)} isn't answering`
+  if (ask) return {is: "held", by: ask.receiver === "owner" ? ask.sender : ask.receiver, text: ask.receiver === "owner" ? `${called(w, ask.sender)} waits for your answer` : ask.silent ? `${called(w, ask.receiver)} isn't answering`
     : ask.receiver.includes(":new-") ? `Confirm the new ${real(ask.receiver)} chat on your PC` : "A call waits for your OK", word: ask.receiver === "owner" ? "Asks you" : ask.silent ? "Not answering" : "Waiting for you"};
   if (w.board && boardNeeds(w)) return {is: "held", by: w.lead, text: w.state === "asking" ? "The task list waits for your OK" : "A task needs you", word: "Waiting for you"};
   const empty = w.members.find(m => m.includes(":new-"));
   if (w.waits && empty) return {is: "held", by: empty, text: `Needs a chat in ${real(empty)}`, word: "No chat yet"};
   const work = calls.filter(c => c.state === "answered" && c.kind !== "stop" && !c.stopped).at(-1), hold = calls.filter(c => c.stopped).at(-1), ring = calls.filter(c => c.state === "ringing" && !c.held).at(-1);
   if (state.paused && (work || ring)) return {is: "rest", text: "Paused", word: "Paused"};
-  if (work?.unread) return {is: "work", by: work.receiver, text: `${app(work.receiver)} hasn't started yet`, word: "Not started"};
-  if (work) return {is: "work", by: work.receiver, text: `${app(work.receiver)} is working, ${minutes(work.answered)}`, word: "Working"};
-  if (ring) return {is: "work", by: ring.receiver, text: ring.room ? "Waits until your PC has room" : ring.later ? "Goes on at " + clock(ring.later) : ring.queue ? `Waits until ${app(ring.receiver)} is free` : `Ringing ${app(ring.receiver)}`, word: ring.room ? "PC is full" : ring.later ? "Goes on at " + clock(ring.later) : "Ringing"};
-  if (hold) return {is: "rest", by: hold.receiver, text: `${app(hold.receiver)} is on hold since ${clock(hold.stopped)}`, word: "On hold"};
+  if (work?.unread) return {is: "work", by: work.receiver, text: `${called(w, work.receiver)} hasn't started yet`, word: "Not started"};
+  if (work) return {is: "work", by: work.receiver, text: `${called(w, work.receiver)} is working, ${minutes(work.answered)}`, word: "Working"};
+  if (ring) return {is: "work", by: ring.receiver, text: ring.room ? "Waits until your PC has room" : ring.later ? "Goes on at " + clock(ring.later) : ring.queue ? `Waits until ${called(w, ring.receiver)} is free` : `Ringing ${called(w, ring.receiver)}`, word: ring.room ? "PC is full" : ring.later ? "Goes on at " + clock(ring.later) : "Ringing"};
+  if (hold) return {is: "rest", by: hold.receiver, text: `${called(w, hold.receiver)} is on hold since ${clock(hold.stopped)}`, word: "On hold"};
   if (w.board) return {is: "rest", text: BOARD[w.state]};
   const t = w.last || calls.at(-1)?.created;
   return {is: "rest", text: t ? "Last active " + clock(t) : "Resting"};
 }
-const pair = (w, s) => h("span", {class: `pair ${s.is}${s.is === "work" && s.by === w.members[0] ? " rev" : ""}`}, w.members.slice(0, 4).map((m, i) => [i ? h("span", {class: "wire"}) : null, badge(m)]));
+const pair = (w, s) => h("span", {class: `pair ${s.is}${s.is === "work" && s.by === w.members[0] ? " rev" : ""}`}, w.members.slice(0, 4).map((m, i) => [i ? h("span", {class: "wire"}) : null, badge(m)]), w.members.length > 4 && [h("span", {class: "wire"}), h("span", {class: "badge you", "aria-hidden": "true"}, "+" + (w.members.length - 4))]);
 
 // ---- frame
 const screens = {home: drawHome, today: drawToday, chats: drawChats, ais: drawAis, settings: drawSettings};
@@ -445,7 +449,7 @@ function closeView() {
 }
 
 // ---- which chat an app uses for a project
-const pickChat = (w, m) => { const can = (state.chats || []).filter(c => c.agent === m.split(":")[0] && c.address !== m); return can.length ? h("div", {class: "hand", key: "pick" + m}, h("select", {"aria-label": `Chat in ${app(m)}`}, can.map(c => h("option", {value: c.address}, c.title + (c.project && c.project !== "Outside of Project" && c.project !== c.title ? ` (${c.project})` : "")))), act("Use this chat", "line", "seat", w.id, busy.has("n" + w.id))) : null; };
+const pickChat = (w, m) => { const can = (state.chats || []).filter(c => c.agent === kin(m) && !w.members.includes(c.address)); return can.length ? h("div", {class: "hand", key: "pick" + m}, h("select", {"aria-label": crowd(w, m) ? `Instead of ${label(m)}` : `Chat in ${app(m)}`}, can.map(c => h("option", {value: c.address}, c.title + (c.project && c.project !== "Outside of Project" && c.project !== c.title ? ` (${c.project})` : "")))), act("Use this chat", "line", "seat", w.id + " " + m, busy.has("n" + w.id + " " + m))) : null; };
 
 // ---- cards: what needs you
 const act = (text, cls, does, v, off) => h("button", {class: cls, do: does, "data-v": v, disabled: !!off}, text);
@@ -512,9 +516,9 @@ const flips = new Map(); // a switch moves at once; the PC follows
 const switched = w => flips.get(w.key) ?? !!w.auto;
 const TASK = {waiting: "Waiting", working: "Working", done: "Done", stuck: "Stuck", skipped: "Skipped", cancelled: "Cancelled"};
 const BOARD = {planning: "The lead is writing the task list", draft: "No task list yet", asking: "Waiting for your OK", running: "Running", paused: "Paused", checking: "The lead is checking the work", done: "Finished"};
-const offIn = (w, m) => flips.has(w.key + " " + m.split(":")[0]) ? !flips.get(w.key + " " + m.split(":")[0]) : !!w.off?.includes(m.split(":")[0]); // an AI you switched off for one project
+const offIn = (w, m) => flips.has(w.key + " " + m) ? !flips.get(w.key + " " + m) : !!w.off?.includes(m); // an AI you switched off for one project
 const switchedOff = c => state.works.some(w => w.members.includes(c.receiver) && offIn({...w, key: "w" + w.id}, c.receiver));
-const halted = s => { const names = a => list([...new Set(a.map(app))]); return s.waits.length ? `${names(s.waits)} ${new Set(s.waits.map(app)).size > 1 ? "are" : "is"} stopping` : s.failed.length ? `Stopped, but ${names(s.failed)} didn't confirm` : "Stopped since " + clock(s.at); };
+const halted = (w, s) => { const all = a => [...new Set(a.map(n => called(w, n)))], names = a => list(all(a)); return s.waits.length ? `${names(s.waits)} ${all(s.waits).length > 1 ? "are" : "is"} stopping` : s.failed.length ? `Stopped, but ${names(s.failed)} didn't confirm` : "Stopped since " + clock(s.at); };
 function drawProject() {
   const w = find(ui.project), body = $("project-body"), low = body.scrollHeight - body.scrollTop - body.clientHeight < 60;
   if (!w) {
@@ -527,23 +531,23 @@ function drawProject() {
   const s = standing(w), real = w.members.filter(m => !m.includes(":new-") && !offIn(w, m));
   fill($("project-head"), [
     h("div", {class: "title"}, h("button", {class: "back", do: "back", "aria-label": elsewhere ? `Back. ${elsewhere} more ${elsewhere > 1 ? "need" : "needs"} you` : "Back"}, icon("back"), elsewhere > 0 && h("span", {class: "count"}, String(elsewhere))), h("h1", {}, w.name), !w.other && !w.board && !w.stopped && !state.paused && real.length && h("button", {class: "line danger halt", do: "halt", "data-v": w.key, disabled: busy.has("h" + w.key), "aria-label": "Stop everyone in this project"}, "Stop"), !w.other && h("button", {class: "plain", do: "facts", "aria-expanded": String(ui.facts), "aria-label": "About this project"}, icon("info"))),
-    h("div", {class: "line-up"}, w.members.length > 1 && pair(w, s), h("div", {class: "names"}, w.members.slice(0, 4).map(m => h("div", {}, h("b", {}, app(m)), h("span", {}, m.includes(":new-") ? "No chat yet" : offIn(w, m) ? w.going?.includes(m.split(":")[0]) ? "Stopping" : "Off" : s.by === m ? s.word : !state.paused && w.stopped ? w.stopped.waits.includes(m) ? "Stopping" : "Stopped" : !state.paused && calls.some(c => c.receiver === m && c.state === "answered" && !c.stopped) ? calls.some(c => c.receiver === m && c.unread) ? "Not started" : "Working" : s.is === "rest" ? !s.by && s.word || "Resting" : "Waiting"))))),
-    w.stopped && h("div", {class: "item", key: "stopped"}, h("div", {}, h("b", {}, halted(w.stopped)), h("p", {class: errors.has("h" + w.key) ? "error" : "soft"}, errors.get("h" + w.key) || "Nothing is lost. They carry on where they left off.")), act("Continue", "go", "carry_on", w.key, busy.has("h" + w.key))),
+    h("div", {class: "line-up"}, w.members.length > 1 && pair(w, s), h("div", {class: "names"}, w.members.slice(0, 4).map(m => h("div", {}, h("b", {}, crowd(w, m) && !m.includes(":new-") ? label(m) : app(m)), h("span", {}, m.includes(":new-") ? "No chat yet" : offIn(w, m) ? w.going?.includes(m) ? "Stopping" : "Off" : s.by === m ? s.word : !state.paused && w.stopped ? w.stopped.waits.includes(m) ? "Stopping" : "Stopped" : !state.paused && calls.some(c => c.receiver === m && c.state === "answered" && !c.stopped) ? calls.some(c => c.receiver === m && c.unread) ? "Not started" : "Working" : s.is === "rest" ? !s.by && s.word || "Resting" : "Waiting"))), w.members.length > 4 && h("div", {}, h("b", {}, `${w.members.length - 4} more`), h("span", {}, "Each AI")))),
+    w.stopped && h("div", {class: "item", key: "stopped"}, h("div", {}, h("b", {}, halted(w, w.stopped)), h("p", {class: errors.has("h" + w.key) ? "error" : "soft"}, errors.get("h" + w.key) || "Nothing is lost. They carry on where they left off.")), act("Continue", "go", "carry_on", w.key, busy.has("h" + w.key))),
     !w.stopped && errors.has("h" + w.key) && h("p", {class: "error", role: "alert", key: "halt-error"}, errors.get("h" + w.key)),
     !w.other && h("div", {class: "chips views", key: "views", role: "group", "aria-label": "What to show"}, [["", "Talk"], ["1", w.members.length > 1 ? "Each AI" : "What it does"], ...(w.board ? [] : [["2", "Planned"], ["3", "Note"], ["4", "Changes"]])].map(([v, t]) => h("button", {key: "v" + v, do: "each", "data-v": v, "aria-pressed": String(ui.each === (PAGES[v] || !!v))}, t)))]);
   $("each").hidden = !ui.each; $("project-top").hidden = $("talk").hidden = !!ui.each;
   if (ui.each === "plans") drawPlans(w); else if (ui.each === "note") drawNote(w); else if (ui.each === "changes") drawChanges(w); else if (ui.each) { drawEach(w, calls); watch(); } else fill($("each"), []);
   const facts = ui.facts && !w.other && h("div", {class: "facts", key: "facts"}, w.folder && h("p", {class: "soft words"}, windows(w.folder)), !w.board && h("p", {class: "soft"}, `${w.used} ${state.per_hour ? `of ${state.per_hour} calls used` : w.used === 1 ? "call" : "calls"} this hour`),
-    w.members.map(m => [h("p", {class: "soft words"}, `${app(m)}: ${m.includes(":new-") ? "no chat yet" : label(m)}`), !w.board && !own(m.split(":")[0]) && pickChat(w, m)]), !w.board && h("div", {class: "acts"}, act("Add or take out an AI", "line", "people", w.key)),
+    w.members.map(m => [h("p", {class: "soft words"}, `${app(m)}: ${m.includes(":new-") ? "no chat yet" : label(m)}`), !w.board && !own(m.split(":")[0]) && pickChat(w, m)]), !w.board && h("div", {class: "acts"}, act("Add or take out an AI or chat", "line", "people", w.key)),
     ui.sure === w.key ? h("div", {class: "item"}, h("div", {}, h("b", {}, w.board ? "Stop this project?" : "Remove it from the list?"), h("p", {}, w.board ? "Tasks that haven't started are cancelled. Chats and files stay." : "Chats and files stay. It comes back if they ring each other again.")), act(w.board ? "Stop" : "Remove", "line danger", "drop", w.key, busy.has("d" + w.key)), act("Keep", "plain", "sure", ""))
       : h("div", {class: "acts"}, act(w.board ? "Stop project" : "Remove project", "line", "sure", w.key)), h("p", {class: "error", role: "alert"}, errors.get("d" + w.key) || ""));
   fill($("project-top"), [facts, w.board && drawBoard(w), w.waits && h("div", {class: "facts", key: "waits"}, h("b", {}, "What you asked for"), h("p", {class: "words"}, w.waits))]);
   talk(calls);
   if (!calls.length && !w.board && !w.waits && !$("talk").children.length) fill($("talk"), [h("li", {class: "empty", key: "none"}, real.length > 1 ? "Nothing said yet. Tell them what to do below." : "Nothing said yet. Write to it below, and its answer comes here.")]);
   fill($("project-asks"), here.map(card));
-  $("tell").hidden = !real.length || typeof ui.each === "string"; $("tell-text").placeholder = real.length === 1 ? "Write to " + app(real[0]) : "Tell them something";
+  $("tell").hidden = !real.length || typeof ui.each === "string"; $("tell-text").placeholder = real.length === 1 ? "Write to " + called(w, real[0]) : "Tell them something";
   if (ui.to !== "all" && !real.includes(ui.to)) ui.to = real.length === 1 ? real[0] : "all";
-  fill($("to"), real.length > 1 ? [["all", real.length === 2 ? "Both" : "All"], ...real.map(m => [m, app(m)])].map(([v, t]) => h("button", {key: v, do: "to", "data-v": v, "aria-pressed": String(ui.to === v)}, t)) : []);
+  fill($("to"), real.length > 1 ? [["all", real.length === 2 ? "Both" : "All"], ...real.map(m => [m, called(w, m)])].map(([v, t]) => h("button", {key: v, do: "to", "data-v": v, "aria-pressed": String(ui.to === v)}, t)) : []);
   $("to").hidden = real.length < 2;
   if (low && !w.board && !ui.each) body.scrollTop = body.scrollHeight; // stay at the newest, unless you scrolled up to read
 }
@@ -565,21 +569,21 @@ function drawEach(w, calls) {
   const auto = !w.other && !w.board && w.members.length > 1 && h("div", {class: "item together", key: "auto"}, h("div", {}, h("b", {id: "auto-now"}, "Work together by themselves"), h("p", {class: errors.has("s" + w.key) ? "error" : "soft"}, errors.get("s" + w.key) || (switched(w) ? "They share the work without you asking" : "Now they do it only when you ask or it's needed"))),
     h("button", {class: "switch", role: "switch", do: "auto", "data-v": w.key, "aria-checked": String(switched(w)), "aria-labelledby": "auto-now"}));
   fill($("each"), [auto, seenError && h("p", {class: "error", key: "each-error", role: "alert"}, seenError), ...w.members.map(m => {
-    const a = m.split(":")[0], k = w.key + " " + a, off = offIn(w, m), live = seen[m], leads = on > 1 && w.lead === m, none = m.includes(":new-"), all = ui.eachWide.has(m);
+    const a = kin(m), k = w.key + " " + m, name = called(w, m), off = offIn(w, m), live = seen[m], leads = on > 1 && w.lead === m, none = m.includes(":new-"), all = ui.eachWide.has(m);
     const mine = calls.filter(c => c.receiver === m && c.kind !== "stop"), now = mine.filter(c => c.state === "answered" && !c.stopped).at(-1), asks = calls.find(c => c.sender === m && c.receiver === "owner" && c.state === "waiting_for_owner" && !gone.has("c" + c.id));
     const works = live?.works && !off, recent = live ? [...live.steps].reverse() : mine.filter(c => c.result && c.result !== "picked up").slice(-14).reverse().map(c => [c.finished || c.created, c.result, true]); // newest first: that is what you look for
-    const text = none ? "No chat yet" : off ? w.going?.includes(a) ? "Stopping" : "Off in this project" : state.paused ? "Paused" : w.stopped ? w.stopped.waits.includes(m) ? "Stopping" : "Stopped" : asks ? "Waits for your answer" : now ? now.unread ? "Hasn't started yet" : "Working, " + minutes(now.answered) : works ? "Working in its own chat" : live === undefined && !seenError ? "Looking" : live?.at ? "Resting since " + clock(live.at) : "Resting";
-    return h("section", {class: "each" + (off ? " off" : ""), key: "e" + m, "aria-label": app(m)},
-      h("div", {class: "item"}, badge(m), h("div", {}, h("b", {id: "is-" + a}, app(m)), h("p", {class: errors.has(k) ? "error" : "soft"}, errors.get(k) || (leads && !off ? "Leads. " : "") + text)),
-        !w.board && w.members.length > 1 && !none && h("button", {class: "switch", role: "switch", do: "ai", "data-v": k, "aria-checked": String(!off), "aria-labelledby": "is-" + a, disabled: !off && on < 2, title: !off && on < 2 && "One AI has to stay on"})),
+    const text = none ? "No chat yet" : off ? w.going?.includes(m) ? "Stopping" : "Off in this project" : state.paused ? "Paused" : w.stopped ? w.stopped.waits.includes(m) ? "Stopping" : "Stopped" : asks ? "Waits for your answer" : now ? now.unread ? "Hasn't started yet" : "Working, " + minutes(now.answered) : works ? "Working in its own chat" : live === undefined && !seenError ? "Looking" : live?.at ? "Resting since " + clock(live.at) : "Resting";
+    return h("section", {class: "each" + (off ? " off" : ""), key: "e" + m, "aria-label": name},
+      h("div", {class: "item"}, badge(m), h("div", {}, h("b", {id: "is-" + m}, crowd(w, m) ? `${app(m)}: ${label(m)}` : name), h("p", {class: errors.has(k) ? "error" : "soft"}, errors.get(k) || (leads && !off ? "Leads. " : "") + text)),
+        !w.board && w.members.length > 1 && !none && h("button", {class: "switch", role: "switch", do: "ai", "data-v": k, "aria-checked": String(!off), "aria-labelledby": "is-" + m, disabled: !off && on < 2, title: !off && on < 2 && "One AI has to stay on"})),
       off && h("p", {class: "soft"}, "It gets no work from this project, and the others can't ring it."),
-      now && !off && h("div", {class: "doing"}, h("p", {class: "soft"}, `Asked by ${now.sender === "owner" ? "you" : app(now.sender)}`), h("p", {class: "words clip"}, ownWords(now.message).slice(0, 600)), now.note && now.note !== "started" && [h("p", {class: "soft"}, "Its last note"), h("p", {class: "words"}, now.note)]),
+      now && !off && h("div", {class: "doing"}, h("p", {class: "soft"}, `Asked by ${now.sender === "owner" ? "you" : called(w, now.sender)}`), h("p", {class: "words clip"}, ownWords(now.message).slice(0, 600)), now.note && now.note !== "started" && [h("p", {class: "soft"}, "Its last note"), h("p", {class: "words"}, now.note)]),
       works && live.plan.length > 0 && h("ol", {class: "plan"}, live.plan.map((p, i) => h("li", {key: "p" + i, class: p.state}, h("span", {class: "tick"}, icon("tick")), h("span", {}, p.text), h("span", {class: "soft"}, p.state === "completed" ? "Done" : p.state === "in_progress" ? "Now" : "")))),
       recent.length > 0 && h("ul", {class: "steps"}, recent.slice(0, all ? 14 : 4).map(([t, words, said]) => h("li", {key: "s" + t + words.slice(0, 20), class: said && "said"}, h("time", {class: "soft"}, clock(t)), h("p", {class: "words" + (all ? "" : " clip")}, words)))),
       h("div", {class: "acts"}, recent.length > 4 && h("button", {class: "more", do: "each_all", "data-v": m}, all ? "Show less" : "Show more"),
         !w.board && on > 1 && !off && !leads && !none && h("button", {class: "more", do: "lead_on", "data-v": w.key + " " + m, disabled: busy.has(k)}, "Let it lead"),
         !w.board && w.members.length > 1 && ui.sure !== "out " + k && h("button", {class: "more", do: "sure", "data-v": "out " + k, disabled: busy.has(k)}, "Take it out")),
-      ui.sure === "out " + k && h("div", {class: "item out"}, h("div", {}, h("b", {}, `Take ${app(m)} out of this project?`), h("p", {}, "It stops working on it, and the others can't ring it any more. Its chat and files stay.")), act("Take out", "line danger", "leave", k, busy.has(k)), act("Keep", "plain", "sure", "")),
+      ui.sure === "out " + k && h("div", {class: "item out"}, h("div", {}, h("b", {}, `Take ${name} out of this project?`), h("p", {}, "It stops working on it, and the others can't ring it any more. Its chat and files stay.")), act("Take out", "line danger", "leave", k, busy.has(k)), act("Keep", "plain", "sure", "")),
       !none && live === null && h("p", {class: "soft"}, own(a) ? `${app(m)} runs on its own computer, so only its calls and notes can be shown here.` : `${app(m)}'s own chat can't be read right now, so only its calls are shown here.`),
       live && !recent.length && h("p", {class: "soft"}, "It hasn't done anything lately."));
   }), !w.board && drawJoin(w)]);
@@ -627,7 +631,7 @@ function drawPlans(w) {
   const mine = (state.plans || []).filter(p => p.work === w.id), f = ui.plan?.key === w.key ? ui.plan : null, k = "plan" + w.key, real = w.members.filter(m => !m.includes(":new-"));
   const pick = (id, now, list) => h("select", {id: "plan-" + id, "data-now": now}, list.map(([v, t]) => h("option", {value: v, selected: v === now}, t)));
   const form = f && h("section", {class: "each join", key: "plan-form", "aria-label": "Plan a call"}, h("b", {}, "Plan a call"),
-    real.length > 1 && h("div", {class: "tiles", role: "group", "aria-label": "Who"}, real.map(m => h("button", {key: m, do: "plan_who", "data-v": m, "aria-pressed": String(m === f.who)}, badge(m), app(m)))),
+    real.length > 1 && h("div", {class: "tiles", role: "group", "aria-label": "Who"}, real.map(m => h("button", {key: m, do: "plan_who", "data-v": m, "aria-pressed": String(m === f.who)}, badge(m), crowd(w, m) ? label(m) : app(m)))),
     h("label", {key: "text"}, "What should it do?", h("textarea", {id: "plan-text", rows: 3, maxlength: 4000, placeholder: f.only === "news" ? "See how it goes, and tell me what I have to know" : f.only ? "Find out why, and repair it" : "Check yesterday's sales and tell me in two sentences"})),
     h("label", {key: "only"}, "Ring it", pick("only", f.only, [["", "Every time"], ["news", "Only when something changed"], ["site", "Only when a website doesn't work"]])),
     f.only === "news" && h("p", {class: "soft", key: "news"}, "Your PC looks whether files changed or calls ended in this project. If not, nobody is rung. If the AI finds nothing for you, your phone stays silent."),
@@ -639,7 +643,7 @@ function drawPlans(w) {
     h("p", {class: "error", role: "alert"}, errors.get(k) || ""),
     h("div", {class: "acts"}, act(busy.has(k) ? "Saving" : "Save", "go", "plan_save", w.key, busy.has(k)), act("Cancel", "plain", "plan_open", "")));
   fill($("each"), [...mine.map(p => h("section", {class: "each", key: "p" + p.id},
-    h("div", {class: "item"}, badge(p.who), h("div", {}, h("b", {}, p.says), h("p", {class: "soft"}, `${p.check ? "Looks" : "Rings"} next on ${DATE.format(new Date(p.next * 1000))}${p.by === "owner" ? "" : `. Planned by ${app(p.by)}`}`))),
+    h("div", {class: "item"}, badge(p.who), h("div", {}, h("b", {}, p.says), h("p", {class: "soft"}, `${crowd(w, p.who) ? called(w, p.who) + ". " : ""}${p.check ? "Looks" : "Rings"} next on ${DATE.format(new Date(p.next * 1000))}${p.by === "owner" ? "" : `. Planned by ${app(p.by)}`}`))),
     h("p", {class: "words"}, p.text), p.check && h("p", {class: "soft words"}, p.check), p.trouble && h("p", {class: "error words"}, `Right now: ${p.trouble}`), h("p", {class: "error", role: "alert"}, errors.get("p" + p.id) || ""),
     h("div", {class: "acts"}, h("button", {class: "more", do: "plan_drop", "data-v": p.id, disabled: busy.has("p" + p.id)}, "Take it off")))),
     !mine.length && !f && h("p", {class: "soft none", key: "none"}, "Nothing is planned. You can have an AI rung at a set time, for example every morning at nine."),
@@ -647,23 +651,23 @@ function drawPlans(w) {
   for (const s of $("each").querySelectorAll("select[data-now]")) if (s.value !== s.dataset.now) s.value = s.dataset.now;
 }
 function drawJoin(w) { // one more AI for this project
-  const can = appsNow().map(a => a.name).filter(a => !w.members.some(m => m.split(":")[0] === a)), f = ui.join, k = "add" + w.key;
+  const can = appsNow().map(a => a.name).filter(a => !own(a) || !w.members.includes(a)), f = ui.join, k = "add" + w.key;
   if (!can.length) return null;
-  if (!f || f.key !== w.key || !can.includes(f.app)) return h("div", {class: "each acts", key: "join"}, h("button", {class: "line", do: "join_open", "data-v": w.key}, "Add an AI"));
-  const at = f.chat ?? joinChat(w, f.app), fresh = at.endsWith(":new"), mine = l => (l || []).filter(c => c.agent === f.app), long = c => c.title + (c.project && c.project !== "Outside of Project" && c.project !== c.title ? ` (${c.project})` : "");
+  if (!f || f.key !== w.key || !can.includes(f.app)) return h("div", {class: "each acts", key: "join"}, h("button", {class: "line", do: "join_open", "data-v": w.key}, "Add an AI or chat"));
+  const at = f.chat ?? joinChat(w, f.app), fresh = at.endsWith(":new"), mine = l => (l || []).filter(c => c.agent === f.app && !w.members.includes(c.address)), long = c => c.title + (c.project && c.project !== "Outside of Project" && c.project !== c.title ? ` (${c.project})` : "");
   const lead = w.members.find(m => m === w.lead) || w.members[0], pick = (id, now, list) => h("select", {id, "data-now": now}, list.map(([v, t]) => h("option", {value: v, selected: v === now}, t)));
-  return h("section", {class: "each join", key: "join", "aria-label": "Add an AI"}, h("b", {}, "Add an AI"),
+  return h("section", {class: "each join", key: "join", "aria-label": "Add an AI or chat"}, h("b", {}, "Add an AI or chat"),
     h("div", {class: "tiles", role: "group", "aria-label": "AI apps"}, can.map(a => h("button", {key: a, do: "join_app", "data-v": a, "aria-pressed": String(a === f.app)}, badge(a), both(a)))),
     !own(f.app) && h("label", {key: "chat " + f.app}, "Chat in " + real(f.app), pick("join-chat", at, [["", "Choose a chat"], [f.app + ":new", "New chat"], ...mine(state.chats).map(c => [c.address, long(c)]), ...mine(state.blocked).map(c => [c.address, long(c) + ", kept out until now"])]),
       fresh && h("span", {class: "soft"}, f.app === "claude" ? "It opens on your PC. You confirm it there once." : "You open the folder there once; the app tells you when.")),
     fresh && !w.folder && h("label", {key: "folder"}, "Folder for the new chat", pick("join-folder", f.folder || "", [["", "Choose a folder"], ...state.folders.map(x => [x.path, last(x.path)])])),
-    h("label", {key: "text"}, "What should it do?", h("textarea", {id: "join-text", rows: 2, maxlength: 6000, placeholder: `Leave it empty, and it asks ${app(lead)} for its share`})),
+    h("label", {key: "text"}, "What should it do?", h("textarea", {id: "join-text", rows: 2, maxlength: 6000, placeholder: `Leave it empty, and it asks ${called(w, lead)} for its share`})),
     h("p", {class: "error", role: "alert"}, errors.get(k) || ""),
     h("div", {class: "acts"}, act(busy.has(k) ? "Adding" : "Add " + app(f.app), "go", "join_go", w.key, busy.has(k)), act("Cancel", "plain", "join_open", "")));
 }
-const joinChat = (w, a) => own(a) ? a : w.folder ? (state.folders.find(f => f.path.toLowerCase() === w.folder.toLowerCase())?.chats || []).find(c => c.startsWith(a + ":")) || a + ":new" : ""; // the chat it already has in the project's folder
+const joinChat = (w, a) => own(a) ? a : w.members.some(m => kin(m) === a) ? "" : w.folder ? (state.folders.find(f => f.path.toLowerCase() === w.folder.toLowerCase())?.chats || []).find(c => c.startsWith(a + ":")) || a + ":new" : ""; // the chat it already has in the project's folder
 function talk(calls) { // calls read as one conversation
-  const out = [], sent = new Map(); // what you wrote to several at once is one message
+  const out = [], sent = new Map(), w = find(ui.project), by = m => `${m.who === "owner" ? "You" : called(w, m.who)}${m.to ? " to " + list(m.to.map(n => n === "owner" ? "you" : called(w, n))) : ""}`; // what you wrote to several at once is one message
   for (const c of calls) {
     const all = c.also && [c.message, ...[c.receiver, ...c.also].sort()].join("\n"), first = all && sent.get(all);
     if (first && c.created - first.at < 5) { first.to.push(c.receiver); first.calls.push(c); }
@@ -678,12 +682,12 @@ function talk(calls) { // calls read as one conversation
   out.sort((a, b) => a.at - b.at);
   const wrong = m => (m.calls || []).map(c => errors.get("m" + c.id)).find(Boolean);
   const early = out.length - ui.count, newest = early > 0 ? out.slice(early) : out;
-  rows($("talk"), [...(early > 0 ? [["early", early, {early}]] : []), ...newest.map(m => { return [m.key, [m.text.length, m.at, m.now && m.text, m.to, (m.calls || []).map(c => c.state === "ringing" && [c.later, c.queue, c.held, c.room]), m.held, drawnFiles(m.files), m.sending, m.bad, ui.wide.has(m.key), wrong(m)], m]; })], m => {
+  rows($("talk"), [...(early > 0 ? [["early", early, {early}]] : []), ...newest.map(m => { return [m.key, [m.text.length, m.at, m.now && m.text, m.to, (m.calls || []).map(c => c.state === "ringing" && [c.later, c.queue, c.held, c.room]), m.held, drawnFiles(m.files), m.sending, m.bad, ui.wide.has(m.key), wrong(m), by(m)], m]; })], m => {
     if (m.early) return h("li", {key: "early"}, h("button", {class: "more", do: "early"}, `Show ${m.early > 40 ? 40 : m.early} earlier`));
     const all = ui.wide.has(m.key), short = m.text.slice(0, 600), long = m.text.length > 600 || m.text.split("\n").length > 8;
-    return h("li", {key: m.key, class: (m.who === "owner" ? "mine" : "") + (m.sending ? " sending" : "")}, badge(m.who), h("div", {}, h("p", {class: "by"}, `${m.who === "owner" ? "You" : app(m.who)}${m.to ? " to " + list(m.to.map(n => n === "owner" ? "you" : app(n))) : ""}, ${m.now ? "now" : m.sending ? "sending" : clock(m.at)}${m.bad ? ", not done" : m.held ? ", then on hold" : ""}`),
+    return h("li", {key: m.key, class: (m.who === "owner" ? "mine" : "") + (m.sending ? " sending" : "")}, badge(m.who), h("div", {}, h("p", {class: "by"}, `${by(m)}, ${m.now ? "now" : m.sending ? "sending" : clock(m.at)}${m.bad ? ", not done" : m.held ? ", then on hold" : ""}`),
       h("p", {class: "words" + (long && !all ? " clip" : "")}, all ? m.text : short), long && h("button", {class: "more", do: "wide", "data-v": m.key}, all ? "Show less" : "Show all"), files(m.from?.id, m.files),
-      (m.calls || []).filter(c => c.state === "ringing").map(c => h("div", {class: "acts", key: "ring" + c.id}, h("span", {class: "soft"}, (m.to.length > 1 && !c.queue ? app(c.receiver) + ": " : "") + (c.kind === "stop" ? "Not heard yet" : c.held ? state.paused ? "Paused" : switchedOff(c) ? `Waits until you switch ${app(c.receiver)} on` : "Waits until you press Continue" : c.room ? "A heavy job. Waits until your PC has room" : c.later ? "Goes on at " + clock(c.later) : c.queue ? `Waits until ${app(c.receiver)} is free` : "Ringing")), c.room && h("button", {class: "more", do: "anyway", "data-v": c.id}, "Start it anyway"), c.kind !== "stop" && h("button", {class: "more", do: "cancel_ring", "data-v": c.id}, "Cancel"))), wrong(m) && h("p", {class: "error"}, wrong(m))));
+      (m.calls || []).filter(c => c.state === "ringing").map(c => h("div", {class: "acts", key: "ring" + c.id}, h("span", {class: "soft"}, (m.to.length > 1 && !c.queue ? called(w, c.receiver) + ": " : "") + (c.kind === "stop" ? "Not heard yet" : c.held ? state.paused ? "Paused" : switchedOff(c) ? `Waits until you switch ${called(w, c.receiver)} on` : "Waits until you press Continue" : c.room ? "A heavy job. Waits until your PC has room" : c.later ? "Goes on at " + clock(c.later) : c.queue ? `Waits until ${called(w, c.receiver)} is free` : "Ringing")), c.room && h("button", {class: "more", do: "anyway", "data-v": c.id}, "Start it anyway"), c.kind !== "stop" && h("button", {class: "more", do: "cancel_ring", "data-v": c.id}, "Cancel"))), wrong(m) && h("p", {class: "error"}, wrong(m))));
   });
 }
 
@@ -718,7 +722,7 @@ function drawChats() {
     h("span", {}, h("b", {}, c.title), h("span", {class: "soft"}, app(c.agent) + (c.project && c.project !== "Outside of Project" && c.project !== c.title.toLowerCase() ? ", " + c.project : ""))), h("span", {class: "tick"}, icon("tick")))));
   const chosen = all.filter(c => ui.picked.has(c.address));
   $("ring").hidden = !chosen.length;
-  const single = chosen.length === 1 && chosen[0].address.includes(":"), team = chosen.length > 1 && chosen.every(c => c.address.includes(":") || own(c.agent)) && new Set(chosen.map(c => c.agent)).size === chosen.length;
+  const single = chosen.length === 1 && chosen[0].address.includes(":"), team = chosen.length > 1 && chosen.every(c => c.address.includes(":") || own(c.agent));
   fill($("chosen"), [h("span", {}, "To " + list(chosen.map(c => c.title === "Main chat" ? app(c.agent) : c.title))), chosen.length === 1 && act("See messages", "plain", "talk", chosen[0].address), team && act("Make a project", "plain", "team", ""), single && act("Keep it out", "plain", "chat_out", chosen[0].address)]);
 }
 
@@ -784,13 +788,14 @@ function freshForm() {
   form = {folder: "new", who: appsNow().map(a => a.name).filter(a => !own(a)).slice(0, 2), lead: "", chat: {}, list: false, auto: false, chats: state.chats || [], kept: state.blocked || []}; // the list stays as it is while you choose from it
 }
 function beside(a) { // the chat you most likely mean: the one that shares a folder with a chat you picked
-  for (const c of Object.values(form.chat)) if (c && !c.endsWith(":new")) for (const f of state.folders) if (f.chats.includes(c)) { const x = f.chats.find(y => y.startsWith(a + ":")); if (x) return x; }
+  for (const c of Object.values(form.chat).flat()) if (c && !c.endsWith(":new")) for (const f of state.folders) if (f.chats.includes(c)) { const x = f.chats.find(y => y.startsWith(a + ":")); if (x) return x; }
   return "";
 }
-const seat = a => own(a) ? a : form.chat[a] ?? beside(a); // empty: you still have to choose
+const picks = a => own(a) ? [a] : form.chat[a] ?? [beside(a)]; // its chats in this project. Empty: you still have to choose
+const seats = () => form.who.flatMap(a => picks(a).map((at, i, all) => ({id: a + " " + i, a, i, at, name: all.length < 2 ? app(a) : `${app(a)} (${at.endsWith(":new") ? "new chat" : at ? brief(label(at)) : "not chosen yet"})`})));
 function drawSheet() {
   if (!form || !form.chats.length && state.chats?.length) freshForm();
-  const f = form, goal = $("goal").value.trim(), missing = f.who.filter(a => seat(a).endsWith(":new"));
+  const f = form, goal = $("goal").value.trim(), all = seats(), missing = all.filter(s => s.at.endsWith(":new"));
   $("folder-box").hidden = !missing.length;
   const box = $("folder"), options = [["new", "New folder"], ...state.folders.map(x => [x.path, last(x.path)]), ["path", "Another folder"]], key = JSON.stringify(options);
   if (box.source !== key) { box.source = key; box.replaceChildren(...options.map(([v, t]) => new Option(t, v))); }
@@ -799,20 +804,21 @@ function drawSheet() {
   $("folder-note").textContent = f.folder === "path" ? "" : f.folder === "new" ? (state.root ? `Made in ${windows(state.root)}, with the project's name.` : "") : windows(f.folder);
   fill($("who"), appsNow().map(a => h("button", {key: a.name, do: "who", "data-v": a.name, "aria-pressed": String(f.who.includes(a.name))}, badge(a.name), both(a.name))));
   const long = c => c.title + (c.project && c.project !== "Outside of Project" && c.project !== c.title ? ` (${c.project})` : "");
-  fill($("which"), f.who.filter(a => !own(a)).map(a => { const at = seat(a), mine = l => (l || []).filter(c => c.agent === a), there = at === a + ":new" && f.folder !== "new" && chatsIn(f.folder, a)[0];
+  fill($("which"), f.who.filter(a => !own(a)).flatMap(a => { const here = picks(a), one = (at, i) => { const mine = l => (l || []).filter(c => c.agent === a && (c.address === at || !here.includes(c.address))), there = at === a + ":new" && f.folder !== "new" && chatsIn(f.folder, a).filter(c => !here.includes(c))[here.slice(0, i).filter(x => x === at).length];
     const can = [["", "Choose a chat"], [a + ":new", "New chat"], ...mine(f.chats).map(c => [c.address, long(c)]), ...mine(f.kept).map(c => [c.address, long(c) + ", kept out until now"])];
-    return h("label", {key: a}, "Chat in " + real(a), h("select", {"data-app": a, "data-now": at}, can.map(([v, t]) => h("option", {value: v, selected: v === at}, t))),
-      at === a + ":new" && h("span", {}, a === "claude" ? "It opens on your PC. You confirm it there once." : there ? `It uses "${label(there)}", the chat it already has in this folder.` : "You open the folder there once; the app tells you when.")); }));
+    return h("div", {key: a + i, class: "pick-chat"}, h("label", {}, here.length > 1 ? `Chat ${i + 1} in ${real(a)}` : "Chat in " + real(a), h("select", {"data-app": a, "data-i": i, "data-now": at}, can.map(([v, t]) => h("option", {value: v, selected: v === at}, t))),
+      at === a + ":new" && h("span", {}, a === "claude" ? "It opens on your PC. You confirm it there once." : there ? `It uses "${label(there)}", the chat it already has in this folder.` : "You open the folder there once; the app tells you when.")), i > 0 && h("button", {class: "more", do: "seat_less", "data-v": a + " " + i, "aria-label": `Leave out chat ${i + 1} in ${real(a)}`}, "Leave it out")); };
+    return [...here.map(one), here.every(Boolean) && h("button", {key: a + "more", class: "more", do: "seat_more", "data-v": a}, `One more chat in ${real(a)}`)]; }));
   for (const s of $("which").querySelectorAll("select")) if (s.value !== s.dataset.now) s.value = s.dataset.now;
-  if (!f.who.includes(f.lead)) f.lead = f.who[0] || "";
-  $("lead-box").hidden = f.who.length < 2 || !goal;
+  if (!all.some(s => s.id === f.lead)) f.lead = all[0]?.id || "";
+  $("lead-box").hidden = all.length < 2 || !goal;
   $("until-box").hidden = !goal;
-  $("goal-note").textContent = goal ? "" : missing.length ? "A new chat needs something to start with." : f.who.length === 1 ? "You can also leave it empty and write to it on the project's page." : "Leave it empty to only connect them. Nobody is rung then.";
-  $("start").textContent = $("start").disabled ? "Starting" : goal || f.who.length < 2 ? "Start project" : "Connect them";
-  $("auto-box").hidden = f.who.length < 2;
+  $("goal-note").textContent = goal ? "" : missing.length ? "A new chat needs something to start with." : all.length === 1 ? "You can also leave it empty and write to it on the project's page." : "Leave it empty to only connect them. Nobody is rung then.";
+  $("start").textContent = $("start").disabled ? "Starting" : goal || all.length < 2 ? "Start project" : "Connect them";
+  $("auto-box").hidden = all.length < 2;
   $("with-auto").setAttribute("aria-checked", String(f.auto));
-  $("list-box").hidden = !goal || f.who.length < 2;
-  fill($("lead"), f.who.map(a => h("button", {key: a, do: "lead", "data-v": a, "aria-pressed": String(f.lead === a)}, app(a))));
+  $("list-box").hidden = !goal || all.length < 2;
+  fill($("lead"), all.map(s => h("button", {key: s.id, do: "lead", "data-v": s.id, "aria-pressed": String(f.lead === s.id)}, s.name)));
   if (missing.length) f.list = false;
   $("with-list").disabled = missing.length > 0;
   $("with-list").setAttribute("aria-checked", String(f.list));
@@ -821,12 +827,12 @@ function drawSheet() {
 $("sheet").onsubmit = async ev => {
   ev.preventDefault();
   const f = form, error = $("sheet-error"), goal = $("goal").value.trim(), name = $("name").value.trim(), button = $("start");
-  const empty = f.who.find(a => !seat(a)), fresh = f.who.some(a => seat(a).endsWith(":new"));
-  error.textContent = !f.who.length ? "Pick at least one AI." : empty ? `Choose a chat in ${real(empty)}.` : fresh && !goal ? "Say what they should do, so that the new chat can start." : fresh && f.folder === "path" && !$("folder-path").value.trim() ? "Write the folder's path." : "";
+  const all = seats(), empty = all.find(s => !s.at), fresh = all.some(s => s.at.endsWith(":new"));
+  error.textContent = !f.who.length ? "Pick at least one AI." : empty ? `Choose a chat in ${real(empty.a)}.` : fresh && !goal ? "Say what they should do, so that the new chat can start." : fresh && f.folder === "path" && !$("folder-path").value.trim() ? "Write the folder's path." : "";
   if (error.textContent || button.disabled) return;
   button.disabled = true; button.textContent = "Starting";
   try {
-    const r = await api("/app/work_new", {goal, until: goal ? $("until").value.trim() : "", name, auto: f.auto && f.who.length > 1, folder: !fresh ? "" : f.folder === "path" ? $("folder-path").value.trim() : f.folder, members: [f.lead, ...f.who.filter(a => a !== f.lead)].map(seat), list: f.list && !!goal && f.who.length > 1});
+    const r = await api("/app/work_new", {goal, until: goal ? $("until").value.trim() : "", name, auto: f.auto && all.length > 1, folder: !fresh ? "" : f.folder === "path" ? $("folder-path").value.trim() : f.folder, members: [...all.filter(s => s.id === f.lead), ...all.filter(s => s.id !== f.lead)].map(s => s.at), list: f.list && !!goal && all.length > 1});
     $("sheet").reset(); form = null;
     if (r.queued) { history.back(); toast("Saved. It starts when your PC is back online"); }
     else {
@@ -835,7 +841,7 @@ $("sheet").onsubmit = async ev => {
       openSheet(false);
       history.replaceState({project: starting}, "");
       go("home", starting);
-      toast(goal || f.who.length < 2 ? "Project started" : "Connected");
+      toast(goal || all.length < 2 ? "Project started" : "Connected");
     }
   } catch (e) { error.textContent = say(e); }
   button.disabled = false; button.textContent = $("goal").value.trim() ? "Start project" : "Connect them";
@@ -858,11 +864,11 @@ const DO = {
   reply(v, b) { const box = b.closest(".ask").querySelector("textarea"), text = box.value.trim(); text ? answer(+v, text) : box.focus(); },
   approve(v) { quick("c" + v, "approve", {id: +v}, "OK, it goes on"); }, cancel(v) { ui.write = 0; quick("c" + v, "cancel", {id: +v}, "Cancelled"); },
   take_over(v) { const c = state.calls.find(c => c.id === +v); quick("c" + v, "take_over", {id: +v}, app(c.helper) + " takes over"); },
-  async seat(v, b) { const box = b.previousElementSibling; await slow("n" + v, "work_chat", {id: +v, chat: box.value}, "The project uses this chat now"); if (errors.has("n" + v)) toast(errors.get("n" + v)); },
+  async seat(v, b) { const box = b.previousElementSibling, [id, was] = v.split(" "); await slow("n" + v, "work_chat", {id: +id, chat: box.value, was}, "The project uses this chat now"); if (errors.has("n" + v)) toast(errors.get("n" + v)); },
   reopen(v) { slow("c" + v, "approve", {id: +v}, "Opened on your PC"); }, back_again(v) { slow("a" + v, "back", {chat: v}, app(v) + " is told what was done"); },
   async chat_in(v) { await slow("k" + v, "chat_in", {chat: v}, "It is in"); }, chat_no(v) { quick("k" + v, "chat_no", {chat: v}, "It stays out"); },
   async chat_out(v) { if (await slow("o" + v, "chat_out", {chat: v}, "It is kept out")) ui.picked.delete(v); $("ring-error").textContent = errors.get("o" + v) || ""; draw(); },
-  team() { freshForm(); const all = address().filter(c => ui.picked.has(c.address)); form.who = all.map(c => c.agent); for (const c of all) if (!own(c.agent)) form.chat[c.agent] = c.address; $("goal").value = $("message").value; $("message").value = ""; ui.picked.clear(); DO.new(); },
+  team() { freshForm(); const all = address().filter(c => ui.picked.has(c.address)); form.who = [...new Set(all.map(c => c.agent))]; for (const c of all) if (!own(c.agent)) (form.chat[c.agent] ||= []).push(c.address); $("goal").value = $("message").value; $("message").value = ""; ui.picked.clear(); DO.new(); },
   async auto(v) { const w = find(v), on = !switched(w); flips.set(v, on); errors.delete("s" + v); drawNow(); try { const r = await api("/app/work_auto", {id: w.id, on}); if (!r.queued) w.auto = on; toast(on ? "They are told, and share the work from now on" : "They are told to ring less"); await refresh(); } catch (e) { errors.set("s" + v, say(e)); } flips.delete(v); draw(); },
   async halt(v) { if (await slow("h" + v, "work_stop", {id: find(v).id}, "Told to stop")) drawNow(); }, carry_on(v) { slow("h" + v, "work_go", {id: find(v).id}, "They carry on"); },
   each(v) { ui.each = PAGES[v] || !!v; seenAt = 0; drawNow(); $("project-body").scrollTop = v || find(ui.project)?.board ? 0 : $("project-body").scrollHeight; },
@@ -871,11 +877,11 @@ const DO = {
     if (flips.has(v)) return;
     const [k, a] = v.split(" "), w = find(k), on = offIn(w, a);
     flips.set(v, on); errors.delete(v); drawNow();
-    try { const r = await api("/app/work_ai", {id: w.id, app: a, on}); toast(r.queued ? "Saved. It is sent when your PC is back online" : `${app(a)} is ${on ? "on" : "off"} in this project`); if (!r.queued) w.off = on ? w.off.filter(x => x !== a) : [...(w.off || []), a]; await refresh(); }
+    try { const r = await api("/app/work_ai", {id: w.id, app: a, on}); toast(r.queued ? "Saved. It is sent when your PC is back online" : `${called(w, a)} is ${on ? "on" : "off"} in this project`); if (!r.queued) w.off = on ? w.off.filter(x => x !== a) : [...(w.off || []), a]; await refresh(); }
     catch (e) { errors.set(v, say(e)); }
     flips.delete(v); draw();
   },
-  lead_on(v) { const [k, m] = v.split(" "); slow(k + " " + m.split(":")[0], "work_lead", {id: find(k).id, member: m}, app(m) + " leads from now on"); },
+  lead_on(v) { const [k, m] = v.split(" "); slow(v, "work_lead", {id: find(k).id, member: m}, called(find(k), m) + " leads from now on"); },
   people() { DO.each("1"); DO.join_open(ui.project); },
   note_save(v) { const w = find(v), d = noteDraft.get(v); slow("note" + v, "work_note", {id: w.id, text: d.text, was: d.was}, "Saved. They read it with their next call").then(r => { if (r) { noteDraft.delete(v); draw(); } }); },
   note_undo(v) { noteDraft.delete(v); errors.delete("note" + v); drawNow(); },
@@ -892,7 +898,7 @@ const DO = {
     if (await slow(k, "plan_add", {id: w.id, who: f.who, text, rule, check: f.only === "news" ? {kind: "news"} : f.only ? {kind: "site", url: /^https?:/i.test(url) ? url : "https://" + url} : null}, "Planned")) { ui.plan = null; draw(); $("project-body").scrollTop = 0; }
   },
   plan_drop(v) { slow("p" + v, "plan_drop", {id: +v}, "Taken off"); },
-  join_open(v) { ui.join = v ? {key: v, app: appsNow().map(a => a.name).find(a => !find(v).members.some(m => m.split(":")[0] === a))} : null; errors.delete("add" + ui.project); drawNow(); if (v) document.querySelector(".join")?.scrollIntoView({block: "start", behavior: calm.matches ? "auto" : "smooth"}); },
+  join_open(v) { ui.join = v ? {key: v, app: (l => l.find(a => !find(v).members.some(m => kin(m) === a)) || l.find(a => !own(a)))(appsNow().map(a => a.name))} : null; errors.delete("add" + ui.project); drawNow(); if (v) document.querySelector(".join")?.scrollIntoView({block: "start", behavior: calm.matches ? "auto" : "smooth"}); },
   join_app(v) { ui.join = {...ui.join, app: v, chat: undefined}; errors.delete("add" + ui.project); drawNow(); },
   async join_go(v) {
     const w = find(v), f = ui.join, k = "add" + v, at = f.chat ?? joinChat(w, f.app), fresh = at.endsWith(":new");
@@ -900,7 +906,7 @@ const DO = {
     if (errors.get(k)) return drawNow();
     if (await slow(k, "work_join", {id: w.id, member: at, text: $("join-text").value.trim(), folder: f.folder}, fresh && f.app === "claude" ? "Opened on your PC. Confirm it there" : fresh ? "Added. Open its chat on your PC" : app(f.app) + " is in this project")) { ui.join = null; drawNow(); }
   },
-  async leave(v) { const [k, a] = v.split(" "); if (await slow(v, "work_leave", {id: find(k).id, app: a}, app(a) + " is out of this project")) { ui.sure = ""; if (find(k)?.members.length === 1) ui.to = ""; } drawNow(); },
+  async leave(v) { const [k, a] = v.split(" "); if (await slow(v, "work_leave", {id: find(k).id, app: a}, called(find(k), a) + " is out of this project")) { ui.sure = ""; if (find(k)?.members.length === 1) ui.to = ""; } drawNow(); },
   with_auto() { form.auto = !form.auto; drawNow(); },
   join(v) { quick("j" + v, "app_ok", {name: v}, app(v) + " is in"); }, join_no(v) { quick("j" + v, "app_no", {name: v}, "Not let in"); },
   anyway(v) { slow("m" + v, "anyway", {id: +v}, "It starts now"); },
@@ -951,6 +957,7 @@ const DO = {
     try { await api(pausing ? "/app/pause" : "/app/resume", {}); state.paused = pausing; } catch (e) { $("settings-error").textContent = say(e); }
     pausing = null; draw(); refresh();
   },
+  seat_more(v) { form.chat[v] = [...picks(v), ""]; drawNow(); }, seat_less(v) { const [a, i] = v.split(" "); form.chat[a] = picks(a).filter((x, n) => n !== +i); $("sheet-error").textContent = ""; drawNow(); },
   who(v) { form.who = form.who.includes(v) ? form.who.filter(a => a !== v) : [...form.who, v]; $("sheet-error").textContent = ""; drawNow(); }, lead(v) { form.lead = v; drawNow(); }, with_list() { form.list = !form.list; drawNow(); },
 };
 document.addEventListener("click", e => { const b = e.target.closest("[data-do]"); if (b && !b.disabled && state) DO[b.dataset.do](b.dataset.v, b); });
@@ -964,7 +971,7 @@ $("goal").oninput = $("name").oninput = () => { $("sheet-error").textContent = "
 $("folder").onchange = e => { form.folder = e.target.value; drawNow(); if (form.folder === "path") $("folder-path").focus(); };
 $("each").oninput = e => { if (e.target.id !== "note-text") return; const w = find(ui.project); noteDraft.set(w.key, {text: e.target.value, was: noteDraft.get(w.key)?.was ?? w.noted}); errors.delete("note" + w.key); drawNow(); };
 $("each").onchange = e => { if (ui.plan && e.target.id.startsWith("plan-")) { ui.plan[e.target.id.slice(5)] = e.target.value; if (e.target.id === "plan-only") ui.plan.every = {news: "240", site: "60"}[ui.plan.only] || "day"; errors.delete("plan" + ui.plan.key); drawNow(); return; } const f = ui.join; if (!f) return; if (e.target.id === "join-chat") f.chat = e.target.value; else if (e.target.id === "join-folder") f.folder = e.target.value; else return; errors.delete("add" + f.key); drawNow(); };
-$("which").onchange = e => { form.chat[e.target.dataset.app] = e.target.value; $("sheet-error").textContent = ""; drawNow(); };
+$("which").onchange = e => { const {app: a, i} = e.target.dataset; form.chat[a] = picks(a).map((x, n) => n === +i ? e.target.value : x); $("sheet-error").textContent = ""; drawNow(); };
 
 // ---- talking instead of typing. The browser's own voice service writes it into the box, RAABTA keeps no sound, and nothing goes out before you tap Send
 const Ear = window.SpeechRecognition || window.webkitSpeechRecognition, VOICE = "raabta-voice";

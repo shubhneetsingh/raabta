@@ -37,6 +37,10 @@ class Works:
                              ("out", "text default '[]'"), ("joins", "text default '{}'"), ("note", "text default ''"), ("noted", "real default 0")):  # working together by themselves, who knows that, which apps are switched off; whom the owner took out, and who was added later, with what it should do
             if column not in have:
                 log.db.execute(f"alter table works add column {column} {kind}")
+        for w in self.all():  # until 0.5 a project had one chat of each app, so an app's name was enough
+            if any(m not in w["members"] for m in w["off"]):
+                w["off"] = [m for m in w["members"] if m in w["off"] or app_of(m) in w["off"]]
+                self.save(w)
 
     # ---- reading
     def all(self):
@@ -113,23 +117,40 @@ class Works:
     # ---- one AI switched off
     def turn(self, w, who, on, button=True):
         """The owner takes an AI out of a project for now, or back in. What it was doing for the owner is kept."""
-        here = [app_of(m) for m in w["members"]]
-        if who not in here or bool(on) == (who not in w["off"]):
+        who = self.which(w, who)
+        if not who or bool(on) == (who not in w["off"]):
             return
-        if not on and len(w["off"]) + 1 >= len(here):
+        if not on and len(w["off"]) + 1 >= len(w["members"]):
             raise CallError("one AI has to stay on. Use Stop to stop the whole project")
         w["off"] = [a for a in w["off"] if a != who] + ([] if on else [who])
         self.save(w)
         if not on:
             for q in self.log._all("select * from calls where receiver=? and state='waiting_for_owner'", OWNER):  # nor does it still ask something
-                if app_of(q["sender"]) == who and self.of(q) == w["id"]:
+                if q["sender"] == who and self.of(q) == w["id"]:
                     self.log._set(q["id"], state="failed", result="cancelled by the owner", finished=self.log.now())
         if self.log.stops:
             self.log.stops.lift(w["id"], who, button) if on else self.log.stops.press(w["id"], who)
 
+    @staticmethod
+    def which(w, who):
+        """The member the owner means: its address, or the name of an app that has only one chat here."""
+        found = [m for m in w["members"] if who in (m, app_of(m))]
+        if len(found) > 1:
+            raise CallError(f"{app_of(who).capitalize()} has {len(found)} chats in this project. Choose one of them")
+        return found[0] if found else None
+
+    def label(self, w, m):
+        """What one AI is called in a sentence: its app's name, or its chat's name if the app has several here."""
+        same = [x for x in {*w["members"], m} if app_of(x) == app_of(m)]
+        return self.log.name(m) if len(same) > 1 and ":" in m else app_of(m).capitalize()
+
+    def word(self, w, m):
+        """The word that rings it: only an app's name where that is clear."""
+        return app_of(m) if sum(app_of(x) == app_of(m) for x in w["members"]) < 2 else m
+
     def there(self, w):
         """The members that are switched on; the first one leads."""
-        return [m for m in w["members"] if app_of(m) not in w["off"]]
+        return [m for m in w["members"] if m not in w["off"]]
 
     def leads(self, w, at=None):
         """Who shares out new work: the one the owner chose, else the one that was at work on the project then, else the first."""
@@ -149,20 +170,26 @@ class Works:
     def off_between(self, a, b, call=None):
         """The project for which the owner switched one of these two off, if they have no other one together."""
         both = self.shared_now(a, b, call)
-        return both[0] if both and all({app_of(a), app_of(b)} & set(w["off"]) for w in both) else None
+        return both[0] if both and all({a, b} & set(w["off"]) for w in both) else None
 
     def may_ring(self, sender, receiver, call=None):
         w = self.off_between(sender, receiver, call)
-        if w and app_of(sender) in w["off"]:
+        if w and sender in w["off"]:
             raise CallError(f"not sent: the owner has switched you off for {w['name']}. Do nothing more for it until you are rung")
         if w:
-            raise CallError(f"not sent: the owner has switched {app_of(receiver).capitalize()} off for {w['name']} for now. Do its part yourself if it is needed, or leave it and say so in your result")
+            raise CallError(f"not sent: the owner has switched {self.label(w, receiver)} off for {w['name']} for now. Do its part yourself if it is needed, or leave it and say so in your result")
 
         w = next((w for w in self.all() if not w["hidden"] and (
-            sender in w["members"] and (receiver in w["out"] or NEW in receiver and app_of(receiver) in {app_of(m) for m in w["out"]}) or receiver in w["members"] and sender in w["out"])), None)
+            sender in w["members"] and (receiver in w["out"] or NEW in receiver and self.barred(w, receiver)) or receiver in w["members"] and sender in w["out"])), None)
         if w and not self.shared_now(sender, receiver):
             raise CallError(f"not sent: the owner has taken you out of {w['name']}. Do nothing more for it" if sender in w["out"] else
-                            f"not sent: the owner has taken {app_of(receiver).capitalize()} out of {w['name']}. Do its part yourself if it is needed, or leave it and say so in your result")
+                            f"not sent: the owner has taken {self.label(w, receiver)} out of {w['name']}. Do its part yourself if it is needed, or leave it and say so in your result")
+
+    @staticmethod
+    def barred(w, address):
+        """The owner took this chat out, or the only one its app had here. Then only the owner puts one back."""
+        app = app_of(address)
+        return address in w["out"] or app in {app_of(m) for m in w["out"]} and app not in {app_of(m) for m in w["members"]}
 
     def about_call(self, c):
         """What a chat in several projects, or one that keeps everything in one place, reads with a call."""
@@ -271,14 +298,48 @@ class Works:
         works = [w for w in self.all() if not w["hidden"] and sender in w["members"]]
         now = next((w for w in works if call and w["id"] == self.of(call)), None)
         found = [(m, w) for w in ([now] if now else works) for m in w["members"] if app_of(m) == app]
+        empty = self.empty(sender, app, now)
+        if empty:
+            return empty
         if not found and (now or len(works) == 1):  # it brings somebody new into the project
             return self.bring(now or works[0], app)
         there = {m: w for m, w in found if NEW not in m}
         if now and found and not there:
             raise CallError(f"{app.capitalize()} has no chat for {now['name']} yet. Do your own part; you are told when it is there")
+        return self.only(app, there)
+
+    def only(self, app, there):
+        """The one chat that can be meant, or an error that names them all."""
+        there = {m: w for m, w in there.items() if m not in w["off"]} or dict(list(there.items())[:1])
         if len(there) > 1:
-            raise CallError(f"{app.capitalize()} has a chat in each of your projects. Ring the one you mean: " + "; ".join(f"{m} = {w['name']}" for m, w in there.items()))
+            places = {w["name"] for w in there.values()}
+            raise CallError(f"{app.capitalize()} has {len(there)} chats in {'your projects' if len(places) > 1 else places.pop()}. Ring the one you mean by its address: "
+                            + "; ".join(f"{m} = {self.log.name(m)}" + (f" in {w['name']}" if len({x['name'] for x in there.values()}) > 1 else "") for m, w in there.items()))
         return next(iter(there), None)
+
+    def fellow(self, sender, app, call=None):
+        """Which chat a chat means by an app's name, when the project has several chats of that app, or when it is the caller's own app."""
+        works = [w for w in self.all() if not w["hidden"] and sender in w["members"]]
+        now = self.of(call) if call else None
+        works = [w for w in works if w["id"] == now] or works
+        there = [{m: w for m in w["members"] if app_of(m) == app and m != sender and NEW not in m} for w in works]
+        if app != app_of(sender):
+            there = [x for x in there if len(x) > 1]
+        return self.only(app, {m: w for x in there for m, w in x.items()}) if any(there) else None
+
+    def empty(self, sender, app, work=None):
+        """A place in the sender's project for a new chat that nobody has opened yet. Ringing it opens the chat."""
+        if self.kind(app) != "chat":
+            return None
+        for w in [work] if work else [w for w in self.all() if not w["hidden"] and sender in w["members"]]:
+            places = [m for m in w["members"] if NEW in m and app_of(m) == app and m not in w["joins"]]
+            open_ = {c["receiver"]: c["id"] for c in self.log._all("select id, receiver from calls where state='waiting_for_owner' and receiver like ?", app + NEW + "%")}
+            free = [m for m in places if m not in open_]
+            if free:
+                return free[0]
+            if places and all(NEW in m for m in w["members"] if app_of(m) == app):
+                raise CallError(f"a new {app.capitalize()} chat for this project is already waiting for the owner's click (call {open_[places[0]]}). Put everything in that call, or wait")
+        return None
 
     def bring(self, w, app):
         """An AI with one line, such as Muse, rings an app that is not in its project yet: the app's chat for that folder joins, or a new one is opened."""
@@ -331,12 +392,13 @@ class Works:
         for w in works:
             mine = [c for c in (a, b) if c["address"] in w["members"]]
             if mine and place(w["folder"]) in here:
-                if {app_of(m) for m in w["out"]} & {c["agent"] for c in (a, b)}:  # the owner took it out, so only the owner puts it back
+                if any(self.barred(w, c["address"]) for c in (a, b)):  # the owner took it out, so only the owner puts it back
                     return works
                 for c in (a, b):
                     self.put(w, c["address"])
                 w["hidden"] = None
                 self.save(w)
+                self.know(w)
                 return works
         folder = next((base(x) for x in a["where"] + b["where"] if x and place(x) in here), None)
         if folder:
@@ -345,11 +407,17 @@ class Works:
         return works
 
     def put(self, w, address):
-        """A project has one chat in each app: a new one takes the old one's place."""
-        if address not in w["members"]:
-            w["members"] = [address if app_of(m) == app_of(address) else m for m in w["members"]]
-            if address not in w["members"]:
-                w["members"].append(address)
+        """Found by itself: a new chat takes the place of the only one its app has here. If the owner chose several, it comes to them."""
+        same = [m for m in w["members"] if app_of(m) == app_of(address)]
+        if address in same:
+            return
+        if len(same) == 1:
+            for part in ("members", "off"):  # what the owner switched off stays off
+                w[part] = [address if m == same[0] else m for m in w[part]]
+            if self.log.stops:
+                self.log.db.execute("update stops set who=? where work=? and who=? and lifted is null", (address, w["id"], same[0]))
+        else:
+            w["members"].append(address)
 
     def add(self, name, folder, goal, members, begun):
         cur = self.log.db.execute("insert into works (name, folder, goal, members, begun, created) values (?,?,?,?,?,?)",
@@ -369,13 +437,14 @@ class Works:
                 elif w["begun"]:
                     lead = w["members"][0]
                     if NEW not in lead:
-                        self.log.ring(OWNER, lead, work=w["id"], message=f"{app_of(m).capitalize()} now has a chat for {w['name']}. If it still has a share to do, ring \"{app_of(m)}\" with it. If not, just finish this call.")
+                        self.log.ring(OWNER, lead, work=w["id"], message=f"{app_of(m).capitalize()} now has a chat for {w['name']}. If it still has a share to do, ring \"{self.word(w, found)}\" with it. If not, just finish this call.")
                 else:
                     self.begin(w)
 
     def newcomer(self, w, app):
         """The chat an app has for a project now. The owner may have made the folder somewhere else, so a new chat in a folder with the same name counts too."""
         chats = [c for c in [*self.log.book.chats(), *self.log.book.blocked()] if c["agent"] == app]
+        chats = [c for c in chats if c["address"] not in w["members"]]
         here = next((c["address"] for c in chats if place(w["folder"]) in {place(x) for x in c["where"] if x}), None)
         if here:
             return here
@@ -386,14 +455,20 @@ class Works:
         w["folder"] = base(near[0][1])
         return near[0][0]["address"]
 
-    def choose(self, w, chat):
-        """The owner says which chat an app uses for a project."""
+    def choose(self, w, chat, was=None):
+        """The owner says which chat an app uses for a project. was: the chat whose place it takes, if the app has several here."""
         address = self.member(chat)
-        old = next((m for m in w["members"] if app_of(m) == app_of(address)), None)
+        same = [m for m in w["members"] if app_of(m) == app_of(address)]
+        empty = [m for m in same if NEW in m]
+        old = was if was in same else empty[0] if len(empty) == 1 else self.which(w, app_of(address)) if not was else None
         if NEW in address or ":" not in address or not old:
             raise CallError("pick a chat of an app that is in this project")
         if address == old:
             return
+        if address in same:
+            raise CallError("this chat is already in this project")
+        if old in w["off"]:
+            raise CallError("switch it on first, then choose another chat")
         again, text = not w["begun"], w["joins"].get(old)
         if NEW in old:
             for c in self.log._all("select id from calls where receiver=? and state='waiting_for_owner'", old):  # the window that was opened for a new chat is not needed
@@ -417,23 +492,23 @@ class Works:
         self.know(w)
 
     def know(self, w):
-        """Every chat of the project can ring the others by their app's name."""
+        """The chats of a project are partners, so they can ring each other by their app's name."""
         chats = [m for m in w["members"] if ":" in m and NEW not in m]
         for i, one in enumerate(chats):
             for other in chats[i + 1:]:
                 self.log.partners.remember(one, other)
 
-    def spot(self, sender, app):
-        """The project this chat works on, if the owner chose a new chat in that app for it."""
-        return next((w for w in self.all() if not w["hidden"] and sender in w["members"] and any(NEW in m and app_of(m) == app for m in w["members"])), None)
+    def spot(self, empty):
+        """The project that has this place for a new chat."""
+        return next((w for w in self.all() if not w["hidden"] and empty in w["members"]), None)
 
     # ---- an AI that comes or goes later
     def enter(self, w, member, text="", folder=None):
         """The owner adds an AI to a project. It hears what the project is about, and rings the lead for its share if the owner gave it nothing to do."""
         log, address, text = self.log, self.member(member), str(text or "").strip()
         app = app_of(address)
-        if app in {app_of(m) for m in w["members"]}:
-            raise CallError(f"{app.capitalize()} is already in this project")
+        if address in w["members"]:
+            raise CallError(f"{'this chat' if ':' in address else app.capitalize()} is already in this project")
         if log.stops and log.stops.find(w["id"]):
             raise CallError("this project is stopped. Press Continue first, then add it")
         if len(text) > 6000:
@@ -443,14 +518,14 @@ class Works:
         if log.gate:
             log.gate.let(address)  # the owner picked it, so it is in
         if log.stops:
-            log.stops.lift(w["id"], app, button=False)  # left over from when it was taken out
-        w["off"], w["out"] = [a for a in w["off"] if a != app], [m for m in w["out"] if app_of(m) != app]
+            log.stops.lift(w["id"], address, button=False)  # left over from when it was taken out
+        w["out"] = [m for m in w["out"] if m != address and (app_of(m) != app or not self.barred(w, address))]
         w["members"].append(address)
         if NEW in address:
             w["joins"][address] = text
         self.save(w)
         self.know(w)
-        self.say(f"project {w['id']}: {app} was added")
+        self.say(f"project {w['id']}: {app} was added{'' if self.word(w, address) == app else ', one more chat'}")
         if NEW not in address:
             log.ring(OWNER, address, self.welcome(w, address, text), work=w["id"])
         elif self.kind(app) == "chat":
@@ -464,30 +539,30 @@ class Works:
             self.save(w)
         return (f"You join the project {w['name']}.{' Folder: ' + w['folder'] if w['folder'] else ''} The others already work on it.\n\nWhat the owner wants{' from you' if text else ''}:\n{text or w['goal'] or 'Help the others with this project.'}\n\n"
                 f"You work on it together with:\n{others}\n\nLook at what is there first. "
-                + ("" if alone else (f"Then tell the lead, {self.log.name(lead)}, in one call what you take on, so that nobody changes the same files at the same time: ring \"{lead if ':' not in lead else app_of(lead)}\"." if text else
-                                     f"Then ring the lead, {self.log.name(lead)}, once: say that you are here and what you can take on, and ask for your share. Its words: ring \"{lead if ':' not in lead else app_of(lead)}\". Do not start on anything the others are doing."))
+                + ("" if alone else (f"Then tell the lead, {self.log.name(lead)}, in one call what you take on, so that nobody changes the same files at the same time: ring \"{self.word(w, lead)}\"." if text else
+                                     f"Then ring the lead, {self.log.name(lead)}, once: say that you are here and what you can take on, and ask for your share. Its words: ring \"{self.word(w, lead)}\". Do not start on anything the others are doing."))
                 + (" " + FREELY if w["auto"] else ""))
 
-    def leave(self, w, app):
+    def leave(self, w, who):
         """The owner takes an AI out of a project. It is told to stop if it is at work on it; its chat and files stay."""
-        log, me = self.log, next((m for m in w["members"] if app_of(m) == app), None)
+        log, me = self.log, self.which(w, who)
         rest = [m for m in w["members"] if m != me]
         if not me:
             return
         if not rest:
             raise CallError("it is the only AI in this project. Remove the project instead")
-        if all(app_of(m) in w["off"] for m in rest):
+        if all(m in w["off"] for m in rest):
             raise CallError("the others are switched off. Switch one of them on first")
         for c in log._all("select * from calls where state='waiting_for_owner'"):  # what it still asked, or a chat that was never opened
-            if c["receiver"] == me or c["receiver"] == OWNER and app_of(c["sender"]) == app and self.of(c) == w["id"]:
+            if c["receiver"] == me or c["receiver"] == OWNER and c["sender"] == me and self.of(c) == w["id"]:
                 log._set(c["id"], state="failed", result="cancelled by the owner", finished=log.now())
         if NEW not in me:
             if log.stops:
-                log.stops.press(w["id"], app)  # tells it to stop, and gives the others their calls back
+                log.stops.press(w["id"], me)  # tells it to stop, and gives the others their calls back
             for c in log._all("select * from calls where receiver=? and sender=? and state in ('ringing','answered') and kind<>'stop'", me, OWNER):
                 if self.of(c) == w["id"]:
                     log._set(c["id"], state="failed", result="cancelled by the owner", finished=log.now())
-        w["members"], w["off"], w["told"] = rest, [a for a in w["off"] if a != app], [m for m in w["told"] if m != me]
+        w["members"], w["off"], w["told"] = rest, [m for m in w["off"] if m != me], [m for m in w["told"] if m != me]
         w["joins"].pop(me, None)
         w["lead"] = "" if w["lead"] == me else w["lead"]
         if NEW not in me:
@@ -496,18 +571,19 @@ class Works:
         for m in rest:  # or they would be a project again by themselves
             if not self.shared_now(me, m):
                 log.db.execute("delete from partners where (a=? and b=?) or (a=? and b=?)", (me, m, m, me))
-        self.say(f"project {w['id']}: {app} was taken out")
+        self.say(f"project {w['id']}: {app_of(me)} was taken out")
 
     # ---- working together by themselves
     def team(self, w, me):
         """The others in the project, with the words that ring them."""
         out, nicks = [], self.log.names.all() if self.log.names else {}
         for m in w["members"]:
-            if m == me or app_of(m) in w["off"]:
+            if m == me or m in w["off"]:
                 continue
             called = f", called {nicks[app_of(m)]}" if app_of(m) in nicks else ""
             if NEW in m:
-                out.append(f"- {app_of(m).capitalize()}{called}: ring \"{app_of(m)}\"" + ("" if self.kind(app_of(m)) == "chat" else " (it has no chat for this folder yet; you are told when it has)"))
+                more = ", one more new chat" if self.word(w, m) == m else ""
+                out.append(f"- {app_of(m).capitalize()}{called}{more}: ring \"{app_of(m)}\"" + ("" if self.kind(app_of(m)) == "chat" else " (it has no chat for this folder yet; you are told when it has)"))
             else:
                 about = self.log.cfg["agents"].get(m, {}).get("about")
                 out.append(f"- {self.log.name(m) if ':' in m else m.capitalize() + (f' ({about})' if about else '')}{called}: ring \"{m}\"")
@@ -554,15 +630,16 @@ class Works:
         mine = [w for w in self.all() if not w["hidden"] and address in w["members"]]
         if not mine:
             return "This chat is in no project. Ring another chat when the owner asks for it, or when the task can't be done without it."
-        return "\n\n".join(f"Project {w['name']}: the owner has switched you off for it. Do nothing for it until you are rung." if app_of(address) in w["off"] else f"Project {w['name']}" + (f", folder {w['folder']}" if w["folder"] else "") + f". You work on it with:\n{self.team(w, address)}\n"
+        return "\n\n".join(f"Project {w['name']}: the owner has switched you off for it. Do nothing for it until you are rung." if address in w["off"] else f"Project {w['name']}" + (f", folder {w['folder']}" if w["folder"] else "") + f". You work on it with:\n{self.team(w, address)}\n"
                            + (FREELY if w["auto"] else "Ring them when the owner asks for it, or when the task can't be done without them.")
                            + (f"\nThe project's note, for everybody who works on it:\n{w['note']}{self.halt(w['note'])}" if w["note"] else "") for w in mine)
 
     def joined(self, empty, address, sender):
-        for w in self.all():
-            for m in w["members"]:
-                if m == empty or (NEW in m and app_of(m) == app_of(address) and sender in w["members"]):
-                    return self.seat(w, m, address)
+        works = self.all()
+        w, m = next(((w, m) for w in works for m in w["members"] if m == empty), None) or next(
+            ((w, m) for w in works for m in w["members"] if NEW in m and app_of(m) == app_of(address) and sender in w["members"]), (None, None))
+        if w:
+            self.seat(w, m, address)
 
     # ---- what the owner does
     def owner(self, action, b):
@@ -611,7 +688,7 @@ class Works:
                 self.switch(self.get(b["id"]), b["on"])
                 return {"ok": True}
             if action == "work_chat":
-                self.choose(self.get(b["id"]), str(b["chat"]))
+                self.choose(self.get(b["id"]), str(b["chat"]), b.get("was"))
                 return {"ok": True}
             raise CallError("unknown request")
 
@@ -622,10 +699,10 @@ class Works:
         if len(goal) > 6000:
             raise CallError("say in up to 6000 characters what they should do")
         members = [self.member(str(m)) for m in b["members"]]
-        if len({app_of(m) for m in members}) != len(members) or not members:
-            raise CallError("pick one or more different AI apps")
+        if len(set(members)) != len(members) or not members:
+            raise CallError("pick one or more AIs, and each chat only once")
         if b.get("list") and len(members) < 2:
-            raise CallError("a task list needs at least two AI apps")
+            raise CallError("a task list needs at least two AIs")
         fresh = any(NEW in m for m in members)
         if not goal and (fresh or b.get("list")):
             raise CallError("say what they should do, so that the new chat can start" if fresh else "say what they should do, so that the lead can write the list")
@@ -637,7 +714,7 @@ class Works:
                 log.gate.let(m)  # the owner picked it, so it is in
         if b.get("list"):
             if any(NEW in m for m in members):
-                raise CallError("a task list needs a chat in every app first")
+                raise CallError("a task list needs chats that are there already")
             if made:
                 self.make(folder)
             return {"board": log.board.create(name, folder, goal, members[0], members, f"{STOP}{until}\nWrite no tasks that go beyond that point." if until else "")}

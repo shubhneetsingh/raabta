@@ -573,8 +573,8 @@ class Asked(threading.Thread):
         """The chat that can do this step instead, or None: Antigravity's in the same project."""
         works = [w for w in self.log.works.all() if not w["hidden"] and call["sender"] in w["members"]] if self.log.works else []
         works = [w for w in works if w["id"] == call["work"]] or works
-        found = [(w, m) for w in works for m in w["members"] if app_of(m) == "antigravity" and ":new-" not in m and "antigravity" not in w["off"]]
-        return found[0] if len(found) == 1 and app_of(call["sender"]) == "claude" else None
+        found = [(w, m) for w in works for m in w["members"] if app_of(m) == "antigravity" and ":new-" not in m and m not in w["off"]]
+        return found[0] if len({w["id"] for w, m in found}) == 1 and app_of(call["sender"]) == "claude" else None
 
     def give(self, call_id):
         """The owner pressed the button for this one step."""

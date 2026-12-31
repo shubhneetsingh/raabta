@@ -239,7 +239,7 @@ def app_action(log, action, b):
             raise CallError("choose 1 to 20 chats")
         if b.get("work") and log.works:  # the phone may not know yet that one was switched off
             off = log.works.get(b["work"])["off"]
-            names = [n for n in names if app_of(n) not in off]
+            names = [n for n in names if n not in off]
             if not names:
                 raise CallError("that AI is off in this project. Switch it on first")
         with log.lock:

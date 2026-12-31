@@ -1,5 +1,11 @@
 # What's new
 
+## 0.6
+
+- Several chats of the same AI in one project: when you start a project, tap "One more chat in Claude" or "One more chat in Antigravity". In a project that is running, use "Add an AI or chat" under Each AI. Each chat can be switched off, taken out, changed or made the lead by itself, and shows its own name
+- When an AI rings another only by its app's name and the project has several of its chats, it is asked which one it means
+- Fixed: when Muse led a project with a new Claude chat, that chat was never opened
+
 ## 0.5
 
 - Say where to stop: when you start a project, you can write where the work should end. Every AI of the project reads it, and begins nothing after that point until you ask. You can change it in the project's note

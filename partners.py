@@ -46,8 +46,12 @@ class Partners:
 
     def remember(self, a, b):
         with self.log.lock:
-            for x, y in ((a, b), (b, a)):  # one partner in each other app
-                self.log.db.execute("delete from partners where (a=? and b like ?) or (b=? and a like ?)", (x, app_of(y) + ":%", x, app_of(y) + ":%"))
+            teams = [set(w["members"]) for w in self.log.works.all() if not w["hidden"]] if self.log.works else []
+            for x, y in ((a, b), (b, a)):  # one partner in each app, unless the owner put several of its chats in the project
+                for r in self.log._all("select a, b from partners where (a=? and b like ?) or (b=? and a like ?)", x, app_of(y) + ":%", x, app_of(y) + ":%"):
+                    other = r["b"] if r["a"] == x else r["a"]
+                    if other == y or not any({x, y, other} <= t for t in teams):
+                        self.log.db.execute("delete from partners where a=? and b=?", (r["a"], r["b"]))
             self.log.db.execute("insert into partners values (?,?,?)", (a, b, self.log.now()))
 
     def known(self, sender, app):
@@ -57,14 +61,16 @@ class Partners:
                 return other
         return None
 
-    def target(self, sender, to):
+    def target(self, sender, to, call=None):
         """The address for a call. Only an app's name, from a chat that works in a project folder, means its partner there."""
         app, book = str(to).strip().lower(), self.log.book
         how = self.log.cfg["agents"].get(app, {}).get("connector")
         mine = self.places(sender) if ":" in sender else set()
+        if how in ("chat", "sidecar") and self.log.works and sender != OWNER:  # several chats of one app in the project, or a place for a new one
+            found = self.log.works.empty(sender, app) or self.log.works.fellow(sender, app, call)
+            if found:
+                return found
         if how in ("chat", "sidecar") and app != app_of(sender):  # what the owner chose counts, whatever folders the chats work in
-            if how == "chat" and self.log.works and self.log.works.spot(sender, app):
-                return app + NEW + secrets.token_hex(4)
             found = self.known(sender, app) if ":" in sender else None
             if found:
                 return found
@@ -91,7 +97,7 @@ class Partners:
         log = self.log
         with log.lock:
             receiver = log.works.mate(sender, to, call) if log.works and ":" not in sender else None
-            receiver = receiver or self.target(sender, to)
+            receiver = receiver or self.target(sender, to, call)
             if log.works:
                 log.works.may_ring(sender, receiver, call)
             if log.cover and log.cover.away(receiver):
@@ -107,9 +113,9 @@ class Partners:
                 if log.works:
                     text = log.works.intro(sender, receiver, text)
                 return log.ring_during(call, receiver, text) if call else log.ring(sender, receiver, text)
-            app, me, spot = app_of(receiver), self.chat(sender), log.works and log.works.spot(sender, app_of(receiver))
+            app, me, spot = app_of(receiver), self.chat(sender), log.works and log.works.spot(receiver)
             folder = spot["folder"] if spot else re.sub(r"[\\/]\.claude[\\/]worktrees[\\/].*$", "", me["where"][0])
-            for r in log._all("select c.id from openings o join calls c on c.id=o.call where c.sender=? and c.state='waiting_for_owner' and o.app=?", sender, app):
+            for r in log._all("select c.id from openings o join calls c on c.id=o.call where c.sender=? and c.state='waiting_for_owner' and o.app=?", sender, app) if not spot else ():
                 raise CallError(f"a new {app.capitalize()} chat for this project is already waiting for the owner's click (call {r['id']}). Put everything in that call, or wait")
             if not os.path.isdir(folder):
                 raise CallError(f"the project folder {folder} is not on this PC")

@@ -76,7 +76,7 @@ class Desk:
         return sorted(works, key=lambda w: -used.get(w["id"], 0))
 
     def free(self, w):
-        return [m for m in w["members"] if NEW not in m and app_of(m) not in w["off"] and app_of(m) in self.log.cfg["agents"]]
+        return [m for m in w["members"] if NEW not in m and m not in w["off"] and app_of(m) in self.log.cfg["agents"]]
 
     def called(self, text):
         """The AI a message speaks to: "Muse, ...", "tell Muse ...". Only being mentioned doesn't count."""
@@ -108,8 +108,7 @@ class Desk:
     def who(self, w, agent=None):
         """Who gets it: the AI you speak to, then the lead, then one that is free. An AI outside this PC comes last, because it can't see the files."""
         there, log = self.free(w), self.log
-        if agent:
-            return next((m for m in there if app_of(m) == agent), None)
+        there = [m for m in there if agent in (None, app_of(m))]
         busy = {c["receiver"] for c in log._all("select receiver from calls where state in ('ringing','answered')")}
         away = lambda m: bool(log.cover and log.cover.quiet(m)) or bool(log.asked and (log.asked.spent(m) or log.asked.at_work(m)))
         order = sorted(there, key=lambda m: (m in busy or away(m), ":" not in m))
