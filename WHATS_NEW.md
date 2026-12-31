@@ -1,5 +1,9 @@
 # What's new
 
+## 0.6.1
+
+- The code of a call stays with the chat that got it. If an AI writes it into a message for another one, the message isn't sent and the AI is told why
+
 ## 0.6
 
 - Several chats of the same AI in one project: when you start a project, tap "One more chat in Claude" or "One more chat in Antigravity". In a project that is running, use "Add an AI or chat" under Each AI. Each chat can be switched off, taken out, changed or made the lead by itself, and shows its own name

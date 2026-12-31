@@ -102,6 +102,7 @@ class Partners:
                 log.works.may_ring(sender, receiver, call)
             if log.cover and log.cover.away(receiver):
                 raise CallError(f"{log.name(receiver)} is away, probably because its usage ran out. Do its part yourself; it is told what you did when it is back")
+            self.no_code(text)
             if NEW not in receiver and not sure:
                 again = self.again(sender, receiver, text)
                 if again:
@@ -128,6 +129,13 @@ class Partners:
         if not held:
             self.open(n["id"])
         return log.get(n["id"])
+
+    def no_code(self, text):
+        """The code of a call speaks for the chat that got it. An AI sometimes passes it on, so that the other one can "ring it back"."""
+        for code in set(re.findall(r"\b[0-9a-f]{16}\b", str(text))):
+            for c in self.log._all("select id from calls where code=?", code):
+                raise CallError(f"not sent: your message holds the code of call {c['id']}. It is only for the chat that got that call. Leave out the code and the command around it, and ring again. "
+                                "Nobody has to ring you back: you get the result by itself when the other one finishes")
 
     def again(self, sender, receiver, text):
         """The same call a second time, while the first is still open: on a full PC the caller may not have heard that it went out.
