@@ -4,6 +4,8 @@
 
 *RAABTA, your connection with your AI buddies*
 
+RAABTA is a part of **KRIDAT**, its parent company. More from KRIDAT: [@kridatofficial on Instagram](https://www.instagram.com/kridatofficial/)
+
 > **Raabta** (राब्ता, رابطہ) is a Hindi and Urdu word for a bond you feel with someone and can't quite explain. It is more than being in touch: it is what ties two together. The word goes back to an Arabic root that means just that, "to tie together".
 >
 > Your AIs live in separate apps and never meet. RAABTA is the bond between them, and between them and you. That's why it says buddies, not tools.
