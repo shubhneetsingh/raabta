@@ -1,6 +1,7 @@
 """Questions an AI asks only in its own chat on the PC. They go to the owner's phone too, and the answer rings that chat back.
 
 A question sent through RAABTA is often repeated in the chat. Once the owner has typed there, it is closed here as well.
+An answer given where RAABTA can't look, such as in Muse's app, is told by the AI that got it. The same question from a second AI is not sent.
 
 Reads the last lines of the transcripts both apps keep on this PC. It never changes them and uses no AI.
 
@@ -13,14 +14,17 @@ import threading
 import time
 from datetime import datetime, timedelta
 
-from core import GIVEN, HELLO, OWNER, CallError, app_of
+from core import GIVEN, HELLO, OWNER, CallError, app_of, phone_command
 from show import mentions
 
 TAIL = 1_500_000  # bytes; enough for the end of a turn
 BACK = 20_000_000  # bytes: how far a first look for a typed answer goes back
 WAIT = 60  # seconds: an owner who is sitting there answers in the chat
 RECENT = 24 * 3600  # only chats that used RAABTA lately
+LATE = 1800  # seconds: a question that a next call pushed out of sight is still sent for this long
+ASIDE = 120  # seconds: after this an AI hears that its question is still open
 RUNNING, UNKNOWN = "running", "unknown"
+TOLD = "answered in the chat"
 QUIET = ("Agent", "Task", "AskUserQuestion", "Monitor")  # these can take long without a line that they started
 WISH = {"Bash": "Run a command", "PowerShell": "Run a command", "Write": "Write a file", "Edit": "Change a file", "NotebookEdit": "Change a file", "Read": "Read a file", "WebFetch": "Open a web page", "ExitPlanMode": "Show you its plan"}
 
@@ -28,6 +32,25 @@ WISH = {"Bash": "Run a command", "PowerShell": "Run a command", "Write": "Write 
 NEWS = 3  # how often a chat is asked about one open question
 OPEN = ("ringing", "answered", "waiting_for_owner")
 DECIDED = re.compile(r"\bowner\b[^.!?\n]{0,160}\b(?:approv\w*|final\w*|cho(?:se|sen|oses)|decided|confirm\w*|reject\w*|said|says|told|picked|wants|answered|agreed|kaha|keh\w*|bola|boli|chuna|chun|haan|pasand|manzoor|theek)\b", re.I)
+
+
+COMMON = set("""about after again also already answer antigravity before build called change claude could does done from give have here into just like look make mine more muse myself need needs next only open other
+    owner over please raabta same shall should start still take than that their them then there these they this want what when where which while will with would your yours
+    abhi aapka aapke aapki aapko aisa apna apne bataye chahiye chahte haan hain hona isko iska iske kaise karna karne karo karu karun kaunsa kaunsi kiya kya liye main mera mere mujhe nahi unko usko wala wale yahan""".split())
+
+
+def telling(text):
+    return set(re.findall(r"[^\W\d_]{4,}", str(text).lower())) - COMMON
+
+
+def alike(a, b, least=1):
+    """Whether two questions are probably the same one: they share most of their telling words. "Part 1?" and "Part 2?" are two."""
+    one, two = (set(re.findall(r"\d+", str(t))) for t in (a, b))
+    if one and two and not one & two:
+        return False
+    a, b = telling(a), telling(b)
+    both = len(a & b)
+    return both >= least and (both >= 3 or 2 * both > min(len(a), len(b)))
 
 
 def rows(path):
@@ -311,6 +334,26 @@ def turn_or_typed(agent, r):
     return None if re.match(r"\s*(/|<command)", text) else "typed"  # a command such as /compact is no answer
 
 
+def past(agent, all_rows, since):
+    """(when the owner last typed there, how each turn after that ended, the newest first). A call that comes in right after a turn must not hide its question."""
+    read, out = claude if agent == "claude" else antigravity, []
+    for i in range(len(all_rows) - 1, -1, -1):
+        r = all_rows[i]
+        what = turn_or_typed(agent, r)
+        if not what:
+            continue
+        when = at(r.get("timestamp") or r.get("created_at"))
+        if what == "typed":
+            return when, out
+        name = agent == "claude" and r["message"].get("id")
+        if when < since or name and any(x.get("type") == "assistant" and x["message"].get("id") == name for x in all_rows[i + 1:i + 6]):  # one answer can take several rows, and only the last one counts
+            continue
+        left = read(all_rows[:i + 1])
+        if left not in (RUNNING, UNKNOWN) and left[3]:
+            out.append(left)
+    return 0, out
+
+
 class Asked(threading.Thread):
     def __init__(self, log, say=lambda text: None):
         super().__init__(daemon=True)
@@ -319,8 +362,12 @@ class Asked(threading.Thread):
         self.films = {}  # what the app shows of each chat, until its file changes
         self.beat, self.pulse = {}, {}  # signs of life, as read from each chat and by the name it has in calls
         self.ended = {}  # chat -> when its last turn ended, while it does nothing
+        self.before = {}  # chat -> what past() found
+        self.reminded = {}  # question -> when its AI last heard that it is still open
         self.marks = {}  # question -> (file, how far it was read, whether the turn that asked has ended)
         with log.lock:
+            log.db.execute("create table if not exists twice (chat text, key text)")  # questions in a chat that the owner has already got in other words
+            log.db.execute("create table if not exists follow (question integer, who text, task integer, work integer)")  # who wanted to ask the same, and hears the answer too
             log.db.execute("create table if not exists asked (call integer primary key, chat text, key text, choices text, there integer)")
             log.db.execute("create table if not exists news (question integer, about text, call integer)")  # what others said about a question that is still open
             log.db.execute("create table if not exists answers (call integer primary key, choices text)")  # what an AI offers with a question of its own
@@ -359,6 +406,10 @@ class Asked(threading.Thread):
                     self.held[chat["address"]] = allow(read) if chat["agent"] == "claude" else None
                 except (ValueError, KeyError, TypeError, AttributeError):  # a form we do not know: say nothing
                     self.held[chat["address"]] = None
+                try:
+                    self.before[chat["address"]] = past(chat["agent"], read, self.log.now() - LATE)
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    self.before.pop(chat["address"], None)
                 self.seen[chat["address"]] = (stamp, (claude if chat["agent"] == "claude" else antigravity)(read))
             except (OSError, ValueError, KeyError, TypeError, AttributeError):  # being written, or a form we do not know
                 return UNKNOWN
@@ -408,8 +459,95 @@ class Asked(threading.Thread):
                 continue
             with log.lock:
                 if done and log.get(c["id"])["state"] == "waiting_for_owner":
-                    log._set(c["id"], state="failed", result="answered in the chat", finished=log.now())  # the chat has the answer, so no ring back
-                    self.say(f"call {c['id']}: answered in the chat")
+                    log._set(c["id"], state="failed", result=TOLD, finished=log.now())  # the chat has the answer, so no ring back
+                    self.say(f"call {c['id']}: {TOLD}")
+
+    # ---- the owner answered where nobody but the AI can see it
+    def mine(self, who):
+        return self.log._all("select * from calls where sender=? and receiver=? and state='waiting_for_owner' order by id", who, OWNER)
+
+    def told(self, who, text):
+        """An AI says that the owner has answered its question. It goes off their screen; this is no answer to anybody else's question."""
+        log = self.log
+        m = re.match(r"\s*(?:call\s*)?(\d+)\b[\s|:,.]*(.*)", str(text), re.S | re.I)
+        with log.lock:
+            mine = self.mine(who)
+            q = next((c for c in mine if m and c["id"] == int(m[1])), None)
+            if not q:
+                old = m and log._all("select 1 from calls where id=? and sender=? and receiver=?", int(m[1]), who, OWNER)
+                if old:
+                    return "That question is not open any more. There is nothing left to do for it."
+                raise CallError("that is not an open question of yours. Yours: " + ("; ".join(f"{c['id']} ({c['message'][:80]})" for c in mine) or "none") + '. Write its number, then what the owner said, like this: "12 | yes"')
+            words = m[2].strip()[:1500]
+            log._set(q["id"], state="failed", result=TOLD + (f": {words}" if words else ""), finished=log.now())
+            self.say(f"call {q['id']}: {log.name(who)} says it is answered")
+            work = log.works.of(q) if log.works else None
+            for o in log._all("select * from calls where sender<>? and receiver=? and state='waiting_for_owner' and id not in (select call from asked where there>0)", who, OWNER) if work and words else []:
+                if log.works.of(o) == work and alike(self.whole(o), self.whole(q), 2):
+                    self.hears(o, who, f"t{q['id']}", f"The owner answered my question to them. I asked: {q['message']}\nThey said: {words}", work)
+        return f"Question {q['id']} is off the owner's screen. Don't ask it again."
+
+    def phone(self, who):
+        return {"relay": "python3 muse_line.py", "mcp": None}.get(self.log.cfg["agents"].get(app_of(who), {}).get("connector"), phone_command())
+
+    def still_open(self, who, now=False):
+        """What an AI hears about its own open questions, as part of something it reads anyway. now: also if it has just heard it."""
+        out, t, phone = [], self.log.now(), self.phone(who)
+        for q in self.mine(who)[-3:]:
+            if t - q["created"] >= ASIDE and (now or t - self.reminded.get(q["id"], 0) >= 600):
+                self.reminded[q["id"]] = t
+                out.append(f"- {q['id']}: {q['message'][:200]}")
+        if not out:
+            return ""
+        how = f'{phone} call answered "<number> | <what they said>"' if phone else 'ring "answered" with the text "<number> | <what they said>"'
+        return "Still open on the owner's phone, asked by you:\n" + "\n".join(out) + f"\nIf the owner has already answered one of these to you, or it no longer matters, take it off their screen now: {how}. If not, leave it and don't ask it again."
+
+    def behind(self, who):
+        """An AI with one line hears nothing new while an old call is open on it."""
+        if self.log.cfg["agents"].get(app_of(who), {}).get("connector") != "relay":
+            return ""
+        held = self.log._all("select * from calls where receiver=? and state='answered' order by id", who)
+        wait = self.log._all("select sender from calls where receiver=? and state='ringing'", who)
+        if not held or not wait:
+            return ""
+        return (f"{len(wait)} new {'call waits' if len(wait) == 1 else 'calls wait'} for you{', also from the owner' if any(c['sender'] == OWNER for c in wait) else ''}, because this is still open on your line:\n"
+                + "\n".join(f"- call {c['id']}: {c['message'][:120]}\n  If its work is done, or it only waits for something: {self.phone(who)} hang_up {c['code']} \"<result>\"" for c in held))
+
+    # ---- two AIs with the same question
+    def whole(self, q):
+        """A question with its buttons."""
+        got = self.log._all("select choices from answers where call=? union all select choices from asked where call=?", q["id"], q["id"])
+        return " ".join([q["message"], *(json.loads(got[0]["choices"]) if got else [])])
+
+    def twin(self, call, text, choices):
+        """What an AI hears instead when the owner has this question already, or None. It judges itself: the second time the question goes out."""
+        log, who = self.log, call["receiver"]
+        work = log.works.of(call) if log.works else None
+        for q in log._all("select * from calls where receiver=? and state='waiting_for_owner' order by id", OWNER):
+            if q["sender"] != who and (not work or log.works.of(q) != work) or not alike(self.whole(q), " ".join([text, *choices]), 2):
+                continue
+            if log._all("select 1 from follow where question=? and who=?", q["id"], who):
+                log.db.execute("delete from follow where question=? and who=?", (q["id"], who))
+                continue
+            log.db.execute("insert into follow values (?,?,?,?)", (q["id"], who, call["task"], work))
+            self.say(f"call {q['id']}: {log.name(who)} wanted to ask the same")
+            return (f"Not sent: {'you have' if q['sender'] == who else log.name(q['sender']) + ' has'} already asked the owner about this, and it is still open (call {q['id']}): {q['message'][:300]}\n"
+                    "You are rung with the answer, so don't ask it again and don't wait. Only if yours is really a different question, run the same command once more.")
+        return None
+
+    def pass_on(self):
+        """Who wanted to ask the same hears how it ended."""
+        log = self.log
+        with log.lock:
+            for f in log._all("select f.rowid n, f.*, c.sender, c.message, c.state, c.result from follow f join calls c on c.id=f.question where c.state<>'waiting_for_owner'"):
+                log.db.execute("delete from follow where rowid=?", (f["n"],))
+                if f["who"] == f["sender"] or app_of(f["who"]) not in log.cfg["agents"]:  # it is rung back anyway, or was removed
+                    continue
+                done, words, asker = f["state"] == "done", str(f["result"] or "").partition(TOLD + ": ")[2], log.name(f["sender"])
+                text = f"You wanted to ask the owner the same as {asker}, so you hear the answer too (call {f['question']}). The question: {f['message']}\n\nResult: " + (
+                    f["result"] if done else f"{asker} says that the owner answered: {words}" if words else
+                    f"the owner took it off their screen, probably because they have answered it to {asker}. Don't ask the owner. If you need the answer, ring \"{f['sender']}\"")
+                log.ring(OWNER if done else f["sender"], f["who"], text[:log.limits["message_chars"]], f["task"], "callback", f["question"], work=f["work"])
 
     # ---- the owner decided it in another chat
     def tell_news(self):
@@ -428,13 +566,17 @@ class Asked(threading.Thread):
                     if not said:
                         continue
                     who, key, text = said
-                    n = log.ring(who, q["sender"], kind="callback", work=work, message=(
-                        f"Your question to the owner is still open on their phone: {q['message'][:600]}\n\nMeanwhile {log.name(who)} said this in the same project:\n{text[:2000]}\n\n"
-                        "Has the owner decided your question there? Then answer with the one word SETTLED: your question goes away, and you do not ask it again. If not, answer NO. "
-                        "Do nothing else for this call. It is no OK to publish, delete or pay for anything."))
-                    log.db.execute("insert into news values (?,?,?)", (q["id"], key, n["id"]))
-                    self.say(f"call {q['id']}: {log.name(q['sender'])} hears that it may be decided already")
+                    self.hears(q, who, key, text, work)
                     break
+
+    def hears(self, q, who, key, text, work):
+        log = self.log
+        n = log.ring(who, q["sender"], kind="callback", work=work, message=(
+            f"Your question to the owner is still open on their phone: {q['message'][:600]}\n\nMeanwhile {log.name(who)} said this in the same project:\n{text[:2000]}\n\n"
+            "Has the owner decided your question there? Then answer with the one word SETTLED: your question goes away, and you do not ask it again. If not, answer NO. "
+            "Do nothing else for this call. It is no OK to publish, delete or pay for anything."))
+        log.db.execute("insert into news values (?,?,?)", (q["id"], key, n["id"]))
+        self.say(f"call {q['id']}: {log.name(q['sender'])} hears that it may be decided already")
 
     def settled(self, call, result):
         """The answer to such news. The owner does not have to read it."""
@@ -443,7 +585,7 @@ class Asked(threading.Thread):
             return False
         q = self.log.get(found[0]["question"])
         if re.match(r"\W*settled\b", str(result), re.I) and q["state"] == "waiting_for_owner":
-            self.log._set(q["id"], state="failed", result="answered in the chat", finished=self.log.now())
+            self.log._set(q["id"], state="failed", result=TOLD, finished=self.log.now())
             self.say(f"call {q['id']}: already decided in another chat")
         self.log._set(call["id"], result="picked up")
         return True
@@ -451,6 +593,7 @@ class Asked(threading.Thread):
     def step(self):
         self.close_typed()
         self.tell_news()
+        self.pass_on()
         log, now = self.log, self.log.now()
         used = {a for r in log._all("select distinct sender, receiver from calls where created>? or finished>?", now - RECENT, now - RECENT) for a in (r["sender"], r["receiver"])}
         stuck = []
@@ -467,13 +610,14 @@ class Asked(threading.Thread):
             if left == UNKNOWN:
                 continue
             with log.lock:
-                mine = log._all("select a.*, c.state from asked a join calls c on c.id=a.call where a.chat=? order by a.call desc", who)
+                mine = log._all("select a.*, c.state, c.created from asked a join calls c on c.id=a.call where a.chat=? order by a.call desc", who)
                 key = None if left == RUNNING else left[0]
-                for r in mine:
-                    if r["state"] == "waiting_for_owner" and r["key"] != key:  # the chat went on, so it was answered there
-                        log._set(r["call"], state="failed", result="answered in the chat", finished=now)
-                if left != RUNNING:
-                    self.ask(who, left, [r["key"] for r in mine])
+                typed, earlier = self.before.get(chat["address"], (0, []))
+                for r in mine:  # a choice was made there, or the owner typed. A call from another AI is no answer
+                    if r["state"] == "waiting_for_owner" and (r["key"] != key if r["there"] == 1 else typed >= r["created"] - (1 if chat["agent"] == "antigravity" else 0)):
+                        log._set(r["call"], state="failed", result=TOLD, finished=now)
+                for q in ([] if left == RUNNING else [left]) + earlier:
+                    self.ask(who, q)
         for s in stuck:
             if s["id"] not in {x["id"] for x in self.stuck}:
                 self.say(f"{log.name(s['chat'])} waits for the owner to press Allow")
@@ -555,13 +699,16 @@ class Asked(threading.Thread):
     def offer(self, call_id, choices):
         self.log.db.execute("insert or replace into answers values (?,?)", (call_id, json.dumps(choices)))
 
-    def ask(self, who, left, known):
+    def ask(self, who, left):
         key, ended, started, question, about, choices, there = left
         log, now = self.log, self.log.now()
-        if not question or key in known or not WAIT <= now - ended < RECENT / 2:
+        if not question or not WAIT <= now - ended < RECENT / 2 or log._all("select 1 from asked where chat=? and key=? union all select 1 from twice where chat=? and key=?", who, key, who, key):
             return
-        if log._all("select 1 from calls where sender=? and receiver=? and (state='waiting_for_owner' or created>=?) and id not in (select call from asked)", who, OWNER, started or ended - 1800):
-            return  # it asked through RAABTA as well
+        for q in log._all("select * from calls where sender=? and receiver=? and (state='waiting_for_owner' or created>=? or finished>=?)", who, OWNER, started or ended - 1800, ended):
+            through = not log._all("select 1 from asked where call=?", q["id"])
+            if through and (started or ended - 1800) <= q["created"] <= ended + 5 or not telling(question) or alike(self.whole(q), question):  # it asked through RAABTA as well, or the owner has had it already
+                log.db.execute("insert into twice values (?,?)", (who, key))
+                return
         c = log.ring(who, OWNER, question + (f"\n\n{about}" if about else ""), plain=True)
         log.db.execute("insert into asked values (?,?,?,?,?)", (c["id"], who, key, json.dumps(choices), 2 if there == "typed" else int(there)))
         if not there and log.desk and log.desk.answer(c):

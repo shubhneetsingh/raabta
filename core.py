@@ -12,7 +12,7 @@ import rules
 from hide import hide
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-VERSION = "0.6.1"
+VERSION = "0.6.2"
 OWNER = "owner"
 QUIET = "hang up with just: nothing new"  # what a regular look says when there is nothing for the owner
 STOP = re.compile(r"\b(?:stop|pause|cancel|roko|ruko|rok do|band kar\w*)\b", re.I)  # an order to stop never waits, in English or Hinglish
@@ -319,7 +319,7 @@ class CallLog:
 
     def explained(self, call):
         """The call, with a line on which project it is about for a chat that could mix them up."""
-        return {**call, "about": "\n".join(x for x in (*((self.works.about_call(call), self.works.sent_to_all(call), self.works.noted(call)) if self.works else ()), *((self.stops.went_on(call), self.stops.about(call)) if self.stops else ()), self.desk.about_small(call) if self.desk else "", self.room.tell(call["receiver"]) if self.room else "") if x)}
+        return {**call, "about": "\n".join(x for x in (*((self.works.about_call(call), self.works.sent_to_all(call), self.works.noted(call)) if self.works else ()), *((self.stops.went_on(call), self.stops.about(call)) if self.stops else ()), self.desk.about_small(call) if self.desk else "", self.room.tell(call["receiver"]) if self.room else "", self.asked.still_open(call["receiver"], True) if self.asked and (call["kind"] != "callback" or call["reply_to"]) and call["kind"] != "stop" else "") if x)}
 
     def per_hour(self, new=None):
         """How many calls one piece of work may use in an hour. 0: no limit, unless the owner sets one in the app."""

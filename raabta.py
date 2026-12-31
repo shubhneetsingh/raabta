@@ -355,6 +355,8 @@ def call_action(log, action, c, b):
         done = log.finish(c["id"], "done", b["text"])
         say(f"call {c['id']}: {done['state']}")
         return {"say": f"Call {c['id']} is {done['state']}." + ("" if c["state"] in ("done", "failed", "missed") else news_for(log, c, True))}
+    if action == "ring" and answered(log, b):
+        return {"say": log.asked.told(c["receiver"], b["text"])}
     if action in ("ring", "ask_owner"):
         b = log.names.ring(b) if log.names else b
         held = action == "ring" and log.gate and log.gate.held(c["receiver"], b["to"], b["text"])
@@ -368,6 +370,9 @@ def call_action(log, action, c, b):
                 same = log._all("select * from calls where sender=? and receiver=? and state='waiting_for_owner' and message=?", c["receiver"], OWNER, text.strip())
                 if same:
                     return {"say": f"The owner already has this question (call {same[0]['id']}). You will be rung back; do not wait."}
+                twin = log.asked and answers != [] and log.asked.twin(c, text, answers or [])  # []: only a yes typed in that chat counts
+                if twin:
+                    return {"say": twin}
                 n = log.ring_during(c, OWNER, text, checked=answers is not None)
                 if answers is not None and log.asked:
                     log.asked.offer(n["id"], answers)
@@ -401,7 +406,13 @@ def news_for(log, c, ended=False):
     """What has come in for a chat, and who may be waiting for it, with the commands that chat has."""
     phone = {"mcp": None, "relay": "python3 muse_line.py"}.get(cfg_connector(log, app_of(c["receiver"])), phone_command())
     full = log.room.tell(c["receiver"]) if log.room and not ended else ""
-    return (f"\n\n{full}" if full else "") + (log.partners.nudge(c, phone, ended) if log.partners else "")
+    mine = log.asked.still_open(c["receiver"]) if log.asked else ""
+    return (f"\n\n{full}" if full else "") + (log.partners.nudge(c, phone, ended) if log.partners else "") + (f"\n\n{mine}" if mine else "")
+
+
+def answered(log, b):
+    """Not a call: an AI says that the owner has answered its question."""
+    return log.asked and str(b.get("to")).strip().lower() == "answered"
 
 
 def opening(n):
@@ -411,15 +422,18 @@ def opening(n):
 
 
 def start_call(log, sender, b):
-    if not log.cover:
-        return place_call(log, sender, b)
+    if answered(log, b):
+        return {"say": log.asked.told(sender, b["text"])}
     done = place_call(log, sender, b)
-    news = log.cover.news(sender)  # it calls again, so it is back
-    return {"say": f"{done['say']}\n\nRead this first. {news}"} if news else done
+    news = log.cover.news(sender) if log.cover else ""  # it calls again, so it is back
+    more = [f"Read this first. {news}" if news else "", *((log.asked.behind(sender), log.asked.still_open(sender)) if log.asked else ())]
+    return {**done, "say": "\n\n".join(x for x in (done["say"], *more) if x)}
 
 
 def chat_call(log, agent, chat, b):
     """A chat on this PC starts a call. If the owner kept it out, the owner is asked first and the call waits."""
+    if answered(log, b):
+        return start_call(log, log.book.caller(agent, chat), b)
     b = log.names.ring(b) if log.names else b
     held = log.gate and log.gate.blocked(f"{agent}:{chat}") and log.gate.held(f"{agent}:{chat}", b["to"], b["text"])
     return {"say": held} if held else start_call(log, log.book.caller(agent, chat), b)
@@ -458,6 +472,7 @@ def chat_list(log):
 
 SERVICES = {"search": "finds old calls of yours and of your projects: call search \"<words>\"",
             "schedule": "rings an AI at a set time: call schedule \"every day 9:00 | claude in <project> | what it should do\". Also call schedule \"list\"",
+            "answered": "takes your own question off the owner's screen once they have answered it to you: call answered \"<number of the question> | <what they said>\"",
             "note": "what every AI of a project should know: call note \"<project> | <one line to add>\", or call note \"<project>\" to read it"}
 
 
@@ -475,7 +490,7 @@ def remote_action(log, agent, action, b):
     if action == "search":
         return {"say": listed(log, b["text"], agent)}
     if action in ("call", "ring") and phone and str(b.get("to")).strip().lower() in SERVICES:
-        return {"say": {"search": lambda text: listed(log, text, agent), "schedule": lambda text: log.plans.asked(agent, text), "note": lambda text: log.works.note_by(agent, text)}[str(b["to"]).strip().lower()](b["text"])}
+        return {"say": {"answered": lambda text: log.asked.told(agent, text), "search": lambda text: listed(log, text, agent), "schedule": lambda text: log.plans.asked(agent, text), "note": lambda text: log.works.note_by(agent, text)}[str(b["to"]).strip().lower()](b["text"])}
     if action == "call":
         return start_call(log, agent, b)
     if action == "board":

@@ -1,5 +1,13 @@
 # What's new
 
+## 0.6.2
+
+- Fixed: a question that an AI asked at the end of its message never reached the app if another call came in within a minute, or if that AI had another question open
+- Fixed: a question went away from the app without your answer when another AI rang that chat
+- A question you have already answered somewhere else, such as in Muse's own app, goes away: the AI is told that it is still open and takes it off your screen
+- Two AIs of a project don't ask you the same thing any more. The second one hears your answer too
+- When you write to several AIs at once and have not chosen a lead, one that works on this PC leads, so nobody waits for an AI that can't be reached
+
 ## 0.6.1
 
 - The code of a call stays with the chat that got it. If an AI writes it into a message for another one, the message isn't sent and the AI is told why

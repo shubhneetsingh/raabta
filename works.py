@@ -155,8 +155,10 @@ class Works:
     def leads(self, w, at=None):
         """Who shares out new work: the one the owner chose, else the one that was at work on the project then, else the first."""
         there, at = self.there(w) or w["members"], at or self.log.now()
-        if w["lead"] in there:
+        stuck = lambda m: self.kind(app_of(m)) not in CHATS and self.log._all("select 1 from calls where receiver=? and answered<? and (finished is null or finished>?) limit 1", m, at, at)
+        if w["lead"] in there and not stuck(w["lead"]):  # with one line and a call open on it, it would hear of the new work much later
             return w["lead"]
+        there = [m for m in there if self.kind(app_of(m)) in CHATS and NEW not in m] or there  # chats on this PC: they can change the project's files
         busy = [c["receiver"] for c in self.log._all("select * from calls where answered<? and (finished is null or finished>?) and kind in ('call','task') order by answered", at, at)
                 if c["receiver"] in there and self.of(c) == w["id"]]
         return busy[0] if busy else there[0]
