@@ -1,5 +1,9 @@
 # What's new
 
+## 0.6.6
+
+- Fixed: a program that an AI had stopped itself still counted as running for up to two hours
+
 ## 0.6.5
 
 - The app shows live which AIs are working, also when you wrote to them in their own chat and not through RAABTA. Your PC reads it from the chats' own files, so it uses nothing of your AI limits. An AI outside this PC, such as Muse, only shows as working while it has a call

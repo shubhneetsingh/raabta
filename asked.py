@@ -224,6 +224,8 @@ def pulse(agent, all_rows):
             name = isinstance(done, dict) and (done.get("backgroundTaskId") or done.get("status") == "async_launched" and done.get("agentId"))
             if name:
                 programs[name] = when
+            elif isinstance(done, dict) and str(done.get("message", "")).startswith("Successfully stopped"):  # the chat stopped its program itself, and nothing else tells
+                programs.pop(done.get("task_id"), None)
         elif r.get("isApiErrorMessage"):
             content = r["message"]["content"]
             text = content if isinstance(content, str) else " ".join(p.get("text", "") for p in content)
