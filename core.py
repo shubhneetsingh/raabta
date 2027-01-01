@@ -12,9 +12,10 @@ import rules
 from hide import hide
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-VERSION = "0.6.3"
+VERSION = "0.6.4"
 OWNER = "owner"
 QUIET = "hang up with just: nothing new"  # what a regular look says when there is nothing for the owner
+SILENCE = "was not heard from for"  # how a call ends when nobody knows whether its work was done
 STOP = re.compile(r"\b(?:stop|pause|cancel|roko|ruko|rok do|band kar\w*)\b", re.I)  # an order to stop never waits, in English or Hinglish
 GIVEN = "The owner gave this step to Antigravity"
 ADDED = re.compile(r"\n\n(?:About working together on |What the owner decided since your last call:)")  # what RAABTA itself puts under a message
@@ -37,7 +38,7 @@ class CallError(Exception):
 def urgent(call):
     """A short order to stop. It goes through to a chat that is busy, because later it is too late."""
     text = ADDED.split(call["message"])[0]
-    return call["kind"] == "call" and len(text.split()) <= 40 and bool(STOP.search(text)) and not text.strip().upper().startswith("READY:")
+    return call["kind"] == "call" and (len(text.split()) <= 40 and bool(STOP.search(text)) or bool(re.match(r"\s*(?:STOP|ROKO|RUKO)\b", text))) and not text.strip().upper().startswith("READY:")
 
 
 def settings_path():
@@ -260,8 +261,11 @@ class CallLog:
             life = self.asked.signs(c) if self.asked else 0  # what it does in its own chat counts too: busy is not silent
             if asking or waits or self.awake(max(c["answered"], c["heard"] or 0, asked["t"] or 0, life)) < minutes * 60:
                 busy.append(c)
+            elif self.lost(c, 0) and c["tries"] < lim["tries"]:
+                self._set(c["id"], state="ringing", next_try=0, answered=None, note=None)  # it waits there until that AI listens again, and then asks for the result
+                self.unread_say(c)
             elif not (self.cover and self.cover.hold(c, "error" if self.asked and self.asked.failed(c) else "")):
-                self.finish(c["id"], "failed", f"{self.name(agent)} answered but was not heard from for {minutes} minutes")
+                self.finish(c["id"], "failed", f"{self.name(agent)} answered but {SILENCE} {minutes} minutes. It may have done the work all the same, so look before you ask again")
         return busy
 
     unread_say = staticmethod(lambda call: None)
@@ -273,6 +277,19 @@ class CallLog:
             return False
         life = self.asked.pulse.get(call["receiver"])
         return bool(life) and life["at"] < call["answered"]
+
+    def lost(self, call, seconds):
+        """An AI outside this PC took this call and then said nothing. What it does there can't be seen, so the call is kept for it and never counts as refused."""
+        return call["state"] == "answered" and call["kind"] not in ("task", "stop") and self.cfg["agents"].get(app_of(call["receiver"]), {}).get("connector") == "relay" \
+            and self.awake(max(call["answered"], call["heard"] or 0)) >= seconds
+
+    def listens(self, agent):
+        """An AI outside this PC listens again. What its program took but the AI never spoke about comes once more."""
+        with self.lock:
+            for c in self._all("select * from calls where receiver=? and state='answered' and heard is null", agent):
+                if self.lost(c, 300) and c["tries"] < self.limits["tries"]:
+                    self._set(c["id"], state="ringing", next_try=0, answered=None, note=None)
+                    self.unread_say(c)
 
     def stopped(self, call):
         """When the chat stopped although this call is still open, or None. Seen in the chat itself, so only for apps that keep their chats on this PC."""
@@ -319,7 +336,15 @@ class CallLog:
 
     def explained(self, call):
         """The call, with a line on which project it is about for a chat that could mix them up."""
-        return {**call, "about": "\n".join(x for x in (*((self.works.about_call(call), self.works.sent_to_all(call), self.works.noted(call)) if self.works else ()), *((self.stops.went_on(call), self.stops.about(call)) if self.stops else ()), self.desk.about_small(call) if self.desk else "", self.room.tell(call["receiver"]) if self.room else "", self.asked.still_open(call["receiver"], True) if self.asked and (call["kind"] != "callback" or call["reply_to"]) and call["kind"] != "stop" else "") if x)}
+        return {**call, "about": "\n".join(x for x in (*((self.works.about_call(call), self.works.sent_to_all(call), self.works.noted(call)) if self.works else ()), self.newer(call), *((self.stops.went_on(call), self.stops.about(call)) if self.stops else ()), self.desk.about_small(call) if self.desk else "", self.room.tell(call["receiver"]) if self.room else "", self.asked.still_open(call["receiver"], True) if self.asked and (call["kind"] != "callback" or call["reply_to"]) and call["kind"] != "stop" else "") if x)}
+
+    def newer(self, call):
+        """What the same one has sent since. Read one by one, an old order would be followed although it was taken back long ago."""
+        of = self.works.of if self.works else lambda c: None
+        more = [c for c in self._all("select * from calls where sender=? and receiver=? and kind='call' and state='ringing' and tries=0 and id>? order by id", call["sender"], call["receiver"], call["id"])
+                if of(c) == of(call) and not (self.stops and self.stops.held(c))] if call["kind"] == "call" else []
+        return "" if not more else ("Newer messages from the same one already wait for you. Where they say something else, the newest counts, not this call:\n"
+                                    + "\n".join(f"- call {c['id']}: {ADDED.split(c['message'])[0][:900]}" for c in more[-3:]) + "\nYou get each of them after this call, so here do only what is still wanted.")
 
     def per_hour(self, new=None):
         """How many calls one piece of work may use in an hour. 0: no limit, unless the owner sets one in the app."""
@@ -385,7 +410,7 @@ class CallLog:
         """End a call and ring the caller back. Ending the same call twice changes nothing."""
         with self.lock:
             c = self.get(call_id)
-            if c["state"] in ("done", "failed", "missed"):
+            if c["state"] in ("done", "failed", "missed") and not (c["state"] == "failed" and state == "done" and SILENCE in (c["result"] or "")):  # a result that comes late still counts
                 return c
             self._set(call_id, state=state, result=str(result), finished=self.now())
             if c["kind"] == "stop":
@@ -540,7 +565,7 @@ def prompt(call, auto_hang_up, name=lambda address: address, answered=False, ope
         lines.append("It is the owner's personal agent, and the owner wants its everyday choices treated like their own, so don't ask the owner about those again. "
                      "That is not a yes for publishing, live data, deleting for good, money or passwords.")
     if call["tries"] > 1:
-        lines.append("This call has rung before. If you already finished it, do not do the work again.")
+        lines.append("This call has rung before. If you already finished it, do not do the work again: just hang up with the result. If you are not sure, look first, above all before you post, send or upload anything.")
     if not auto_hang_up and not answered:
         lines.append(f"First run: {phone} answer {code}\nIf that says to ignore the call, stop here.")
     elif answered:  # someone else answered for this chat, so it says itself that it has started

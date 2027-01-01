@@ -1,5 +1,15 @@
 # What's new
 
+## 0.6.4
+
+- Fixed: your answer about one project was passed on in calls of another project, when the same AI works in both
+- Fixed: an AI was told that you had answered its question although the news was about something else
+- Fixed: a call to an AI outside this PC, such as Muse, counted as failed when that AI said nothing for a while, even if the work was done. Now it comes again when the AI listens, and a result that arrives late still counts
+- An AI that gets an old order sees at once that newer ones wait, and that the newest counts. An order that begins with STOP is urgent, however long it is
+- An AI that asks for something that has already come back to it gets that answer first
+- Talk shows whom each answer is for and what it is about. Short confirmations between your AIs are folded into one line
+- No more alert when two AIs only confirm something to each other, or "is not listening" while an AI works through its calls
+
 ## 0.6.3
 
 - An AI outside this PC, such as Muse, that rings someone while calls wait for it is told so, and how to get them

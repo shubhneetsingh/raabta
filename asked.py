@@ -14,7 +14,7 @@ import threading
 import time
 from datetime import datetime, timedelta
 
-from core import GIVEN, HELLO, OWNER, CallError, app_of, phone_command
+from core import ADDED, GIVEN, HELLO, OWNER, CallError, app_of, phone_command
 from show import mentions
 
 TAIL = 1_500_000  # bytes; enough for the end of a turn
@@ -564,13 +564,20 @@ class Asked(threading.Thread):
                 for c in log._all("select * from calls where sender<>? and receiver<>? and kind='call' and (created>? or finished>?) order by id", OWNER, OWNER, q["created"], q["created"]):
                     if q["sender"] in (c["sender"], c["receiver"]) or log.works.of(c) != work:
                         continue
-                    said = next(((who, key, text) for who, key, text, when in ((c["sender"], f"m{c['id']}", c["message"], c["created"]), (c["receiver"], f"r{c['id']}", c["result"], c["finished"]))
-                                 if text and when and when > q["created"] and DECIDED.search(text) and key not in {n["about"] for n in told}), None)
+                    said = next(((who, key, ADDED.split(text)[0]) for who, key, text, when in ((c["sender"], f"m{c['id']}", c["message"], c["created"]), (c["receiver"], f"r{c['id']}", c["result"], c["finished"]))
+                                 if text and when and when > q["created"] and DECIDED.search(ADDED.split(text)[0]) and self.same_thing(q, text) and key not in {n["about"] for n in told}), None)
                     if not said:
                         continue
                     who, key, text = said
                     self.hears(q, who, key, text, work)
                     break
+
+    def same_thing(self, q, text):
+        """Whether such news can be about this question at all. The names of the project and of the AIs are in every message, so they don't count."""
+        names = telling(" ".join([*(w["name"] for w in self.log.works.all()), *(self.log.nickname(a) for a in self.log.cfg["agents"])]))
+        ours = telling(self.whole(q)) - names
+        both = len(ours & telling(ADDED.split(text)[0]))
+        return both >= 3 or 2 * both >= len(ours)
 
     def hears(self, q, who, key, text, work):
         log = self.log

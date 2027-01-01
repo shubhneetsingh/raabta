@@ -335,6 +335,8 @@ def call_action(log, action, c, b):
     """What an agent can do with a call it was given."""
     if log.cover and action not in ("read", "failed"):
         c = log.cover.alive(c)
+    if c["state"] == "ringing" and c["tries"] and action in ("working", "ring", "ask_owner"):  # it was thought lost and rings again, but the AI is at work on it
+        c = log.answer(c["id"])
     if action == "answer":
         log.answer(c["id"])
         if cfg_connector(log, app_of(c["receiver"])) == "sidecar":  # the agent ran this itself, so it has started

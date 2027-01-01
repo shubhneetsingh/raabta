@@ -15,6 +15,7 @@ from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
 from core import OWNER, CallLog, app_of
 from cover import silent, why
 
+SHORT = 180  # seconds: a talk between two AIs that took less is no finished work
 FINAL = ("done", "failed", "missed")
 # Only the browsers' own notification services: a phone must not be able to make this PC contact anything else.
 SERVICE = re.compile(r"https://(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|[a-z0-9-]+\.push\.apple\.com|[a-z0-9.-]+\.notify\.windows\.com)/[!-~]{1,900}")
@@ -48,6 +49,8 @@ def due(calls, shown=lambda address: app_of(address).capitalize()):
             first = group[0]
             if last is first and CallLog.nothing_new(first, last["result"]):
                 continue
+            if first["sender"] != OWNER and last["state"] == "done" and max((c["finished"] - c["answered"] for c in group if c["kind"] == "call" and c["answered"] and c["finished"]), default=0) < SHORT:
+                continue  # two AIs only told each other something
             who = shown(first["receiver"] if first["sender"] == OWNER else first["sender"])
             out.append((f"end {task} {last['id']}", f"{who} finished" if last["state"] == "done" else f"{who} could not finish"))
     return out
@@ -138,9 +141,13 @@ class Alerts(threading.Thread):
             out.append((f"browser {d['id']}", "A browser on your PC was signed in to RAABTA"))
         for agent in self.log.cfg["agents"]:
             waiting = [c for c in self.log.waiting(agent) if self.log.awake(c["created"]) > 300]
-            if waiting and not self.log.paused() and not self.log.just_woke() and self.unplugged(agent):
+            if waiting and not self.log.paused() and not self.log.just_woke() and self.unplugged(agent) and self.log.awake(self.active(agent)) > 300:
                 out.append((f"line {agent} {waiting[0]['id']}", f"{self.log.nickname(agent)} is not listening and a call is waiting"))
         return out
+
+    def active(self, agent):
+        """When an AI last did anything on its line. One that works through its calls one by one doesn't listen in between."""
+        return self.log._all("select max(max(coalesce(answered,0), coalesce(heard,0), case when state='done' then finished else 0 end)) t from calls where receiver=? or receiver like ?", agent, agent + ":%")[0]["t"] or 0
 
     def look(self, first=False):
         """New alerts since the last look. Each is remembered, so it is sent once, even after a restart."""

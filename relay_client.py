@@ -282,6 +282,7 @@ class Relay(threading.Thread):
         agent = self.agents().get(h)
         if agent and q["path"] == "listen":
             self.listening.add(h)
+            self.log.listens(agent)
             return {"re": str(q["n"])[:64], "ok": True, "data": {}}
         look = not agent and q["path"] in ("today", "thumbs", "file", "watch", "search", "changes")  # only shows something, so a repeat may run again and nothing large is kept
         n, at, now = str(q["n"])[:64], float(q["at"]), time.time()

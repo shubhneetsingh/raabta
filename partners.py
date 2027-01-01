@@ -6,6 +6,7 @@ import secrets
 import time
 from urllib.parse import quote, urlencode
 
+from asked import telling
 from core import ADDED, GIVEN, OWNER, CallError, app_of, phone_command, urgent
 from mixups import words
 
@@ -107,10 +108,11 @@ class Partners:
                 again = self.again(sender, receiver, text)
                 if again:
                     return again
+                self.unread(sender, receiver, text)
             if log.works and not sure:
                 log.works.check(sender, receiver, text)
             if NEW not in receiver:
-                text = self.decided(sender, receiver, text)
+                text = self.decided(sender, receiver, text, call)
                 if log.works:
                     text = log.works.intro(sender, receiver, text)
                 return log.ring_during(call, receiver, text) if call else log.ring(sender, receiver, text)
@@ -153,17 +155,45 @@ class Partners:
                                 "If you were only trying again, do nothing: you are rung back with the result. If this one is really new, ring again with the same message")
         return None
 
+    def unread(self, sender, receiver, text):
+        """An AI with one line often asks again for what has already come back, because it has not looked. It gets that instead, once."""
+        log = self.log
+        if log.cfg["agents"].get(app_of(sender), {}).get("connector") != "relay" or str(text).strip().upper().startswith("READY:"):
+            return
+        for c in log._all("select * from calls where sender=? and receiver=? and kind='callback' and reply_to is not null and (state='ringing' or state='answered' and heard is null) order by id desc limit 1", receiver, sender):
+            key, asks = (sender, receiver, c["id"]), telling(ADDED.split(str(text))[0])
+            both = len(asks & telling(c["message"]))
+            if key in self.warned or log.now() - c["created"] < 60 or both < 5 or 2 * both < len(asks):  # a new order about the same thing shares less than half of its words
+                return
+            self.warned.add(key)
+            if c["state"] == "answered":
+                log._set(c["id"], heard=log.now())
+            self.say(f"a call from {log.name(sender)} to {log.name(receiver)} was stopped once: the answer in call {c['id']} was not read yet")
+            raise CallError(f"not sent: {log.name(receiver)} has already answered you, and you have not read it yet. Call {c['id']}:\n\n{c['message']}\n\n"
+                            f"If that is what you wanted, use it and end it: {log.asked.phone(sender) if log.asked else 'phone'} hang_up {c['code']} \"<short result>\". If you still need something else, ring again with the same message")
+
     def together(self, a, b):
         """Whether two chats work on the same thing: they are partners, or in one of the owner's projects."""
         return bool(self.log._all("select 1 from partners where (a=? and b=?) or (a=? and b=?)", a, b, b, a)
                     or self.log.works and any(a in w["members"] and b in w["members"] for w in self.log.works.view()))
 
-    def decided(self, sender, receiver, text):
+    def fits(self, question, sender, receiver, text, call=None):
+        """Whether this answer of the owner belongs to what the new call is about. An AI with one line works on several projects, and each hears only its own."""
+        works = self.log.works
+        mine = [w for w in works.all() if not w["hidden"] and sender in w["members"]] if works else []
+        about = works.of(question) if works else None
+        if not about:
+            return len(mine) < 2
+        now = works.passed_on(call, receiver) if call else None
+        now = now or works.of({"work": None, "sender": sender, "receiver": receiver, "message": text, "created": self.log.now()})
+        return about == now if now else any(w["id"] == about and receiver in w["members"] for w in mine)
+
+    def decided(self, sender, receiver, text, call=None):
         """The owner answers one chat; its partner hears the answer with the next call, which costs no extra wake."""
         if not self.together(sender, receiver):  # the owner's answers are nobody else's business
             return text
         last = self.log._all("select max(created) t from calls where sender=? and receiver=? and kind='call'", sender, receiver)[0]["t"] or self.log.now() - 86400
-        rows = self.log._all("select message, result, finished from calls where sender=? and receiver=? and state='done' and finished>? and result not like ? order by id desc limit 5", sender, OWNER, last, GIVEN + "%")[::-1]  # what was given away was no answer, and its new owner knows
+        rows = [r for r in self.log._all("select * from calls where sender=? and receiver=? and state='done' and finished>? and result not like ? order by id desc limit 20", sender, OWNER, last, GIVEN + "%") if self.fits(r, sender, receiver, text, call)][:5][::-1]  # what was given away was no answer, and its new owner knows
         news = "\n\nWhat the owner decided since your last call:" + "".join(f"\n- Asked: {r['message']}\n  Answer ({time.strftime('%d %B %H:%M', time.localtime(r['finished']))}): {str(r['result'])[:600]}" for r in rows) if rows else ""
         return text + news if len(text) + len(news) <= self.log.limits["message_chars"] else text
 

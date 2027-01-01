@@ -107,7 +107,7 @@ const say = e => e.message === "offline" ? line ? "Not sent. This phone has no c
 const ownWords = t => /^You (?:lead|work alone on) the project [^]*?\n\nWhat the owner wants:\n([^]*?)\n\n(?:You work on it together with:|Nobody else works on it)/.exec(t)?.[1] // your own words, without what is added for the AI
   ?? /^Claude can't do this step, so the owner gives it to you[^]*?What Claude asked the owner:\n([^]*?)\n\n(?:Folder: |What Claude prepared)/.exec(t)?.[1]?.replace(/^/, "Do this step for Claude: ")
   ?? /^You join the project [^]*?\n\nWhat the owner wants(?: from you)?:\n([^]*?)\n\nYou work on it together with:/.exec(t)?.[1]
-  ?? (/^The owner pressed (Stop|Continue) for /.test(t) ? /pressed (\w+)/.exec(t)[1] : /^From now on, work together by yourselves on /.test(t) ? "Work together by yourselves from now on." : /^From now on, no longer work together by yourselves on /.test(t) ? "Ring each other only when I ask or when it is needed." : t.split("\n\nAbout working together on ")[0]);
+  ?? (/^The owner pressed (Stop|Continue) for /.test(t) ? /pressed (\w+)/.exec(t)[1] : /^From now on, work together by yourselves on /.test(t) ? "Work together by yourselves from now on." : /^From now on, no longer work together by yourselves on /.test(t) ? "Ring each other only when I ask or when it is needed." : t.split(/\n\n(?:About working together on |What the owner decided since your last call:)/)[0]);
 const windows = p => p.replace(/\//g, "\\");
 const last = p => windows(p).split("\\").pop();
 
@@ -673,19 +673,31 @@ function talk(calls) { // calls read as one conversation
     if (first && c.created - first.at < 5) { first.to.push(c.receiver); first.calls.push(c); }
     else if (c.kind !== "callback" && !(c.receiver === "owner" && c.state === "waiting_for_owner")) out.push({key: "m" + c.id, who: c.sender, to: [c.receiver], at: c.created, text: ownWords(c.message), from: c, calls: [c]});
     if (all && !(first && c.created - first.at < 5)) sent.set(all, out.at(-1));
-    if (c.result && c.result !== "picked up") out.push({key: "r" + c.id, who: c.receiver, at: c.finished || c.created, text: c.result, from: c, bad: c.state !== "done" && c.result !== "answered in the chat"});
+    if (c.result && c.result !== "picked up") {
+      const told = c.receiver === "owner" && /^answered in the chat(?:: ([^]*))?$/.exec(c.result), quiet = c.state === "failed" && c.result.includes("was not heard from for"), back = c.kind === "callback";
+      out.push({key: "r" + c.id, who: c.receiver, to: c.sender === "owner" ? null : [c.sender], at: c.finished || c.created, from: c, quiet, bad: c.state !== "done" && !told, about: back ? c.message.split("\n\nResult: ").slice(1).join(" ") : ownWords(c.message),
+        text: told ? (told[1] || `You answered this in ${called(w, c.sender)}'s own chat.`) : quiet ? "No word came back. The work may still be done." : c.result, small: back && c.state === "done" && c.result.length <= 120 && !(c.files || []).some(f => f.where === "result")});
+    }
     else if (c.state === "answered" && c.note && c.note !== "started") out.push({key: "s" + c.id, who: c.receiver, at: c.stopped || Infinity, text: c.note, now: !c.stopped, held: c.stopped});
   }
   const shown = new Set(); // the same video is often named in several messages: it is shown where it came first
   for (const m of [...out].sort((a, b) => a.at - b.at)) { m.files = (m.from?.files || []).filter(f => f.where === (m.key[0] === "m" ? "message" : m.key[0] === "r" ? "result" : "") && !shown.has(f.key)); m.files.forEach(f => shown.add(f.key)); }
   for (const e of echoes) if (e.page === ui.project) out.push({key: e.key, who: "owner", to: e.to, at: e.at, text: e.text, sending: true});
   out.sort((a, b) => a.at - b.at);
+  const asked = i => { const m = out[i], own = x => x.calls?.includes(m.from); let j = i - 1; if (m.key[0] !== "r" || m.from.kind === "callback") return false; for (const src = out.find(own); j >= 0 && out[j] !== src && out[j].key[0] === "r" && src?.calls.includes(out[j].from);) j--; return j >= 0 && own(out[j]); }; // it stands right under what it answers
+  out.forEach((m, i) => { m.about = m.key[0] === "r" && m.about && !asked(i) ? m.about.replace(/\s+/g, " ").trim().slice(0, 300) : ""; });
+  for (let i = 0; i < out.length; i++) { // "noted", "thanks": what the AIs only confirm to each other is one line until you open it
+    let n = i; while (out[n]?.small) n++;
+    if (n > i) { const few = out.slice(i, n); out.splice(i, n - i, {key: "q" + few[0].from.id, who: few[0].who, at: few.at(-1).at, text: few.map(m => m.text).join("\n"), few}); }
+  }
   const wrong = m => (m.calls || []).map(c => errors.get("m" + c.id)).find(Boolean);
   const early = out.length - ui.count, newest = early > 0 ? out.slice(early) : out;
-  rows($("talk"), [...(early > 0 ? [["early", early, {early}]] : []), ...newest.map(m => { return [m.key, [m.text.length, m.at, m.now && m.text, m.to, (m.calls || []).map(c => c.state === "ringing" && [c.later, c.queue, c.held, c.room]), m.held, drawnFiles(m.files), m.sending, m.bad, ui.wide.has(m.key), wrong(m), by(m)], m]; })], m => {
+  rows($("talk"), [...(early > 0 ? [["early", early, {early}]] : []), ...newest.map(m => { return [m.key, [m.text.length, m.at, m.now && m.text, m.to, (m.calls || []).map(c => c.state === "ringing" && [c.later, c.queue, c.held, c.room]), m.held, drawnFiles(m.files), m.sending, m.bad, m.about, ui.wide.has(m.key), wrong(m), by(m)], m]; })], m => {
     if (m.early) return h("li", {key: "early"}, h("button", {class: "more", do: "early"}, `Show ${m.early > 40 ? 40 : m.early} earlier`));
+    if (m.few) return h("li", {key: m.key, class: "few"}, h("div", {}, h("button", {class: "more", do: "wide", "data-v": m.key, "aria-expanded": String(ui.wide.has(m.key))}, `${m.few.length === 1 ? "1 short confirmation" : m.few.length + " short confirmations"} between your AIs`),
+      ui.wide.has(m.key) && m.few.map(x => [h("p", {class: "by"}, `${by(x)}, ${clock(x.at)}`), x.about && h("p", {class: "onto"}, x.about), h("p", {class: "words"}, x.text)])));
     const all = ui.wide.has(m.key), short = m.text.slice(0, 600), long = m.text.length > 600 || m.text.split("\n").length > 8;
-    return h("li", {key: m.key, class: (m.who === "owner" ? "mine" : "") + (m.sending ? " sending" : "")}, badge(m.who), h("div", {}, h("p", {class: "by"}, `${by(m)}, ${m.now ? "now" : m.sending ? "sending" : clock(m.at)}${m.bad ? ", not done" : m.held ? ", then on hold" : ""}`),
+    return h("li", {key: m.key, class: (m.who === "owner" ? "mine" : "") + (m.sending ? " sending" : "")}, badge(m.who), h("div", {}, h("p", {class: "by"}, `${by(m)}, ${m.now ? "now" : m.sending ? "sending" : clock(m.at)}${m.quiet ? ", no answer" : m.bad ? ", not done" : m.held ? ", then on hold" : ""}`), m.about && h("p", {class: "onto"}, m.about),
       h("p", {class: "words" + (long && !all ? " clip" : "")}, all ? m.text : short), long && h("button", {class: "more", do: "wide", "data-v": m.key}, all ? "Show less" : "Show all"), files(m.from?.id, m.files),
       (m.calls || []).filter(c => c.state === "ringing").map(c => h("div", {class: "acts", key: "ring" + c.id}, h("span", {class: "soft"}, (m.to.length > 1 && !c.queue ? called(w, c.receiver) + ": " : "") + (c.kind === "stop" ? "Not heard yet" : c.held ? state.paused ? "Paused" : switchedOff(c) ? `Waits until you switch ${called(w, c.receiver)} on` : "Waits until you press Continue" : c.room ? "A heavy job. Waits until your PC has room" : c.later ? "Goes on at " + clock(c.later) : c.queue ? `Waits until ${called(w, c.receiver)} is free` : "Ringing")), c.room && h("button", {class: "more", do: "anyway", "data-v": c.id}, "Start it anyway"), c.kind !== "stop" && h("button", {class: "more", do: "cancel_ring", "data-v": c.id}, "Cancel"))), wrong(m) && h("p", {class: "error"}, wrong(m))));
   });
