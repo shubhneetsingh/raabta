@@ -503,14 +503,17 @@ class Asked(threading.Thread):
         return "Still open on the owner's phone, asked by you:\n" + "\n".join(out) + f"\nIf the owner has already answered one of these to you, or it no longer matters, take it off their screen now: {how}. If not, leave it and don't ask it again."
 
     def behind(self, who):
-        """An AI with one line hears nothing new while an old call is open on it."""
+        """An AI with one line hears nothing new while an old call is open on it, or while it does not listen."""
         if self.log.cfg["agents"].get(app_of(who), {}).get("connector") != "relay":
             return ""
         held = self.log._all("select * from calls where receiver=? and state='answered' order by id", who)
         wait = self.log._all("select sender from calls where receiver=? and state='ringing'", who)
-        if not held or not wait:
+        if not wait:
             return ""
-        return (f"{len(wait)} new {'call waits' if len(wait) == 1 else 'calls wait'} for you{', also from the owner' if any(c['sender'] == OWNER for c in wait) else ''}, because this is still open on your line:\n"
+        new = f"{len(wait)} new {'call waits' if len(wait) == 1 else 'calls wait'} for you{', also from the owner' if any(c['sender'] == OWNER for c in wait) else ''}"
+        if not held:
+            return f"{new}, because you are not listening. Get them now, one after the other, until none is left: {self.phone(who)} listen"
+        return (f"{new}, because this is still open on your line:\n"
                 + "\n".join(f"- call {c['id']}: {c['message'][:120]}\n  If its work is done, or it only waits for something: {self.phone(who)} hang_up {c['code']} \"<result>\"" for c in held))
 
     # ---- two AIs with the same question

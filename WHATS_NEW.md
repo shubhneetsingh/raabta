@@ -1,5 +1,9 @@
 # What's new
 
+## 0.6.3
+
+- An AI outside this PC, such as Muse, that rings someone while calls wait for it is told so, and how to get them
+
 ## 0.6.2
 
 - Fixed: a question that an AI asked at the end of its message never reached the app if another call came in within a minute, or if that AI had another question open

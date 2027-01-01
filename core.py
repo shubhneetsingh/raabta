@@ -12,7 +12,7 @@ import rules
 from hide import hide
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-VERSION = "0.6.2"
+VERSION = "0.6.3"
 OWNER = "owner"
 QUIET = "hang up with just: nothing new"  # what a regular look says when there is nothing for the owner
 STOP = re.compile(r"\b(?:stop|pause|cancel|roko|ruko|rok do|band kar\w*)\b", re.I)  # an order to stop never waits, in English or Hinglish
