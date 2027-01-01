@@ -210,6 +210,7 @@ const waiting = () => state.calls.filter(c => c.state === "waiting_for_owner" &&
 const boardNeeds = p => p.state === "asking" || p.lead_late || p.tasks.some(t => t.asked === 2 || t.late);
 
 const stuck = () => (state.stuck || []).filter(s => !gone.has("s" + s.id)); // Claude waits for a click on Allow
+const alive = m => state.live?.[m]; // an older RAABTA on the PC doesn't tell
 function standing(w) { // {is: work | held | rest, by, text}
   const allow = stuck().find(s => w.members.includes(s.chat));
   if (allow) return {is: "held", by: allow.chat, text: `${called(w, allow.chat)} waits for you to press Allow`, word: "Press Allow"};
@@ -223,8 +224,13 @@ function standing(w) { // {is: work | held | rest, by, text}
   const work = calls.filter(c => c.state === "answered" && c.kind !== "stop" && !c.stopped).at(-1), hold = calls.filter(c => c.stopped).at(-1), ring = calls.filter(c => c.state === "ringing" && !c.held).at(-1);
   if (state.paused && (work || ring)) return {is: "rest", text: "Paused", word: "Paused"};
   if (work?.unread) return {is: "work", by: work.receiver, text: `${called(w, work.receiver)} hasn't started yet`, word: "Not started"};
+  const live = w.board ? [] : w.members.filter(m => alive(m) && !offIn(w, m)), here = live.filter(m => alive(m) === "work"); // at work in its own chat, without a call
+  const both = work && [...new Set([work.receiver, ...here])];
+  if (both?.length > 1) return {is: "work", by: both[0], text: `${list(both.map(m => called(w, m)))} are working`, word: "Working"};
   if (work) return {is: "work", by: work.receiver, text: `${called(w, work.receiver)} is working, ${minutes(work.answered)}`, word: "Working"};
   if (ring) return {is: "work", by: ring.receiver, text: ring.room ? "Waits until your PC has room" : ring.later ? "Goes on at " + clock(ring.later) : ring.queue ? `Waits until ${called(w, ring.receiver)} is free` : `Ringing ${called(w, ring.receiver)}`, word: ring.room ? "PC is full" : ring.later ? "Goes on at " + clock(ring.later) : "Ringing"};
+  if (here.length) return {is: "work", by: here[0], text: `${list(here.map(m => called(w, m)))} ${here.length > 1 ? "are" : "is"} working`, word: "Working", alone: true};
+  if (live.length) return {is: "work", by: live[0], text: `A program of ${called(w, live[0])} is running`, word: "Program runs", alone: true};
   if (hold) return {is: "rest", by: hold.receiver, text: `${called(w, hold.receiver)} is on hold since ${clock(hold.stopped)}`, word: "On hold"};
   if (w.board) return {is: "rest", text: BOARD[w.state]};
   const t = w.last || calls.at(-1)?.created;
@@ -531,7 +537,7 @@ function drawProject() {
   const s = standing(w), real = w.members.filter(m => !m.includes(":new-") && !offIn(w, m));
   fill($("project-head"), [
     h("div", {class: "title"}, h("button", {class: "back", do: "back", "aria-label": elsewhere ? `Back. ${elsewhere} more ${elsewhere > 1 ? "need" : "needs"} you` : "Back"}, icon("back"), elsewhere > 0 && h("span", {class: "count"}, String(elsewhere))), h("h1", {}, w.name), !w.other && !w.board && !w.stopped && !state.paused && real.length && h("button", {class: "line danger halt", do: "halt", "data-v": w.key, disabled: busy.has("h" + w.key), "aria-label": "Stop everyone in this project"}, "Stop"), !w.other && h("button", {class: "plain", do: "facts", "aria-expanded": String(ui.facts), "aria-label": "About this project"}, icon("info"))),
-    h("div", {class: "line-up"}, w.members.length > 1 && pair(w, s), h("div", {class: "names"}, w.members.slice(0, 4).map(m => h("div", {}, h("b", {}, crowd(w, m) && !m.includes(":new-") ? label(m) : app(m)), h("span", {}, m.includes(":new-") ? "No chat yet" : offIn(w, m) ? w.going?.includes(m) ? "Stopping" : "Off" : s.by === m ? s.word : !state.paused && w.stopped ? w.stopped.waits.includes(m) ? "Stopping" : "Stopped" : !state.paused && calls.some(c => c.receiver === m && c.state === "answered" && !c.stopped) ? calls.some(c => c.receiver === m && c.unread) ? "Not started" : "Working" : s.is === "rest" ? !s.by && s.word || "Resting" : "Waiting"))), w.members.length > 4 && h("div", {}, h("b", {}, `${w.members.length - 4} more`), h("span", {}, "Each AI")))),
+    h("div", {class: "line-up"}, w.members.length > 1 && pair(w, s), h("div", {class: "names"}, w.members.slice(0, 4).map(m => h("div", {}, h("b", {}, crowd(w, m) && !m.includes(":new-") ? label(m) : app(m)), h("span", {}, m.includes(":new-") ? "No chat yet" : offIn(w, m) ? w.going?.includes(m) ? "Stopping" : "Off" : s.by === m ? s.word : !state.paused && w.stopped ? w.stopped.waits.includes(m) ? "Stopping" : "Stopped" : !state.paused && calls.some(c => c.receiver === m && c.state === "answered" && !c.stopped) ? calls.some(c => c.receiver === m && c.unread) ? "Not started" : "Working" : alive(m) ? alive(m) === "work" ? "Working" : "Program runs" : s.alone ? "Resting" : s.is === "rest" ? !s.by && s.word || "Resting" : "Waiting"))), w.members.length > 4 && h("div", {}, h("b", {}, `${w.members.length - 4} more`), h("span", {}, "Each AI")))),
     w.stopped && h("div", {class: "item", key: "stopped"}, h("div", {}, h("b", {}, halted(w, w.stopped)), h("p", {class: errors.has("h" + w.key) ? "error" : "soft"}, errors.get("h" + w.key) || "Nothing is lost. They carry on where they left off.")), act("Continue", "go", "carry_on", w.key, busy.has("h" + w.key))),
     !w.stopped && errors.has("h" + w.key) && h("p", {class: "error", role: "alert", key: "halt-error"}, errors.get("h" + w.key)),
     !w.other && h("div", {class: "chips views", key: "views", role: "group", "aria-label": "What to show"}, [["", "Talk"], ["1", w.members.length > 1 ? "Each AI" : "What it does"], ...(w.board ? [] : [["2", "Planned"], ["3", "Note"], ["4", "Changes"]])].map(([v, t]) => h("button", {key: "v" + v, do: "each", "data-v": v, "aria-pressed": String(ui.each === (PAGES[v] || !!v))}, t)))]);

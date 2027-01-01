@@ -360,6 +360,7 @@ class Asked(threading.Thread):
         self.log, self.say, self.seen = log, say, {}
         self.held, self.stuck = {}, []  # what waits for the owner's Allow: as read from each chat, and what the app shows
         self.films = {}  # what the app shows of each chat, until its file changes
+        self.doing = {}  # chats that work right now, with or without a call: "work", or "program" when only something they started still runs
         self.beat, self.pulse = {}, {}  # signs of life, as read from each chat and by the name it has in calls
         self.ended = {}  # chat -> when its last turn ended, while it does nothing
         self.before = {}  # chat -> what past() found
@@ -606,11 +607,11 @@ class Asked(threading.Thread):
         self.pass_on()
         log, now = self.log, self.log.now()
         used = {a for r in log._all("select distinct sender, receiver from calls where created>? or finished>?", now - RECENT, now - RECENT) for a in (r["sender"], r["receiver"])}
-        stuck = []
+        stuck, there = [], {m for w in log.works.all() if not w["hidden"] for m in w["members"]} if log.works else set()
         for chat in log.book.everything():
             main = chat["id"] == log.book.main(chat["agent"])
             who = log.book.line(chat["agent"], chat["id"])
-            if who not in used or chat["agent"] not in ("claude", "antigravity") or chat.get("never") or chat["out"] and not main:
+            if who not in used and who not in there or chat["agent"] not in ("claude", "antigravity") or chat.get("never") or chat["out"] and not main:
                 continue
             left, held = self.left(chat), self.held.get(chat["address"])
             self.pulse[who] = self.beat.get(chat["address"])
@@ -618,6 +619,10 @@ class Asked(threading.Thread):
                 stuck.append({"id": held[0], "chat": who, "title": chat["title"], "what": held[2], "at": held[1]})
             self.ended[who] = None if left in (UNKNOWN, RUNNING) or left[6] is True else left[1]  # a chat that shows a choice is not free
             if left == UNKNOWN:
+                continue
+            p = self.pulse[who] or {"at": 0, "error": True, "programs": []}
+            self.doing[who] = None if p["error"] or held else "work" if left == RUNNING and log.awake(p["at"]) < 900 else "program" if any(now - t < OURS for t in p["programs"]) else None
+            if who not in used:  # in a project, but it has not used RAABTA lately: the app shows that it works, and nothing else is done
                 continue
             with log.lock:
                 mine = log._all("select a.*, c.state, c.created from asked a join calls c on c.id=a.call where a.chat=? order by a.call desc", who)
@@ -661,6 +666,14 @@ class Asked(threading.Thread):
         return {"steps": did, "plan": plan, "works": runs and self.log.awake(life) < 900, "at": life}
 
     # ---- signs of life
+    def live(self):
+        """For the app: who works now, also on what the owner typed in the chat itself. Comes from the chats' own files, so no AI is asked."""
+        return {who: what for who, what in self.doing.items() if what}
+
+    def rested(self, members):
+        """When the last of these chats stopped working, or 0."""
+        return max((self.ended.get(m) or 0 for m in members), default=0)
+
     def signs(self, call):
         """When the chat of this call last did something, or now while a program it started for the call is running. 0 if nobody can tell."""
         p, now = self.pulse.get(call["receiver"]), self.log.now()

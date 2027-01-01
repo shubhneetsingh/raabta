@@ -549,11 +549,13 @@ def app_state(log, openers, count=80, longest=None, relay=None):
     asked, nicks = log.asked.view() if log.asked else {}, log.names.all() if log.names else {}
     projects = log.board.view(300 if longest else 3000)
     works, projects_all = (log.works.view(), log.works.all()) if log.works else ([], [])
+    if log.asked:
+        works = [{**w, "last": max(w["last"], log.asked.rested(w["members"]))} for w in works]
     mains = {c["agent"]: c["title"] for c in log.book.everything() if c["id"] == log.book.main(c["agent"])}
     away = log.cover.list() if log.cover else []
     seen = {a for r in away for a in (r["away"], r["by"])} | {log.cover.helper(c) for c in calls if log.cover and silent(c)} | {a for c in calls for a in (c["sender"], c["receiver"]) if ":" in a} | {m for p in [*projects, *works] for m in p["members"]}
     return {"chats": [{k: c[k] for k in ("address", "agent", "project", "title")} for c in log.book.chats()],
-            "blocked": [{k: c[k] for k in ("address", "agent", "project", "title")} for c in log.book.blocked()], "knocks": log.gate.asking() if log.gate else [], "stuck": log.asked.stuck if log.asked else [],
+            "blocked": [{k: c[k] for k in ("address", "agent", "project", "title")} for c in log.book.blocked()], "knocks": log.gate.asking() if log.gate else [], "stuck": log.asked.stuck if log.asked else [], "live": log.asked.live() if log.asked else {},
             "names": {c["address"]: c["title"] for c in log.book.everything() if c["address"] in seen},
             **({"works": works, "folders": log.works.folders(), "root": log.works.root()} if log.works else {}),
             "projects": projects, "joins": [r["name"] for r in log.apps.asking()] if getattr(log, "apps", None) else [], "can_add": log.apps.can_add() if getattr(log, "apps", None) else [], "away": away, "per_hour": log.per_hour(), **({"unsure": log.desk.view(), "decide": log.desk.decide()} if log.desk else {}), "paused": log.paused(), "full": bool(log.room and log.room.full), "update": log.updates.view() if log.updates else None, "plans": log.plans.view() if getattr(log, "plans", None) else [], "chatter": log.chatter.view() if getattr(log, "chatter", None) else [], "morning": log.morning.view() if getattr(log, "morning", None) else None, "stopping": (log.stops.view() or {}).get("waits", []) if log.stops else [],

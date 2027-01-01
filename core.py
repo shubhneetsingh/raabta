@@ -12,7 +12,7 @@ import rules
 from hide import hide
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-VERSION = "0.6.4"
+VERSION = "0.6.5"
 OWNER = "owner"
 QUIET = "hang up with just: nothing new"  # what a regular look says when there is nothing for the owner
 SILENCE = "was not heard from for"  # how a call ends when nobody knows whether its work was done
