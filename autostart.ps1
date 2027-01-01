@@ -26,7 +26,7 @@ $me = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 $action = New-ScheduledTaskAction -Execute $Python -Argument "`"$PSScriptRoot\raabta.py`"" -WorkingDirectory $PSScriptRoot
 $login = New-ScheduledTaskTrigger -AtLogOn -User $me
 $check = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 2) -RepetitionDuration (New-TimeSpan -Days 3650)   # older Windows wants an end
-$settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero) `
+$settings = New-ScheduledTaskSettingsSet -Priority 5 -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero) `
     -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
 $user = New-ScheduledTaskPrincipal -UserId $me -LogonType Interactive -RunLevel Limited   # normal rights, not administrator
 Register-ScheduledTask -TaskName $name -Action $action -Trigger $login, $check -Settings $settings -Principal $user -Force `

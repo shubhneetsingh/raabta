@@ -2,6 +2,11 @@
 
   python raabta.py
 """
+import turn
+
+if __name__ == "__main__":
+    turn.fair()  # before anything else: on a full PC the start alone took minutes
+
 import glob
 import hashlib
 import hmac
@@ -787,6 +792,7 @@ def make_handler(log, keys, port, openers, relay=None):
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
+    request_queue_size = 64  # with the usual 5, a full PC turns callers away as if nobody were there
     allow_reuse_address = False  # on Windows, True would let a second RAABTA share the port
 
 

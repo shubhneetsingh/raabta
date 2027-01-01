@@ -44,17 +44,20 @@ def send(path, body=None, key="", timeout=30):
     req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", None if body is None else json.dumps(body).encode(),
                                  {"Content-Type": "application/json", "X-Key": key})
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    for left in (2, 1, 0):
+    off = True  # nobody took it, so nothing can have gone through
+    for left in range(5, -1, -1):
         try:
             with opener.open(req, timeout=timeout) as r:
                 return json.load(r)
         except urllib.error.HTTPError as e:
             sys.exit("Refused: " + json.load(e)["error"])
         except OSError as e:  # a full PC answers late, and a restart takes a few seconds
-            off = isinstance(getattr(e, "reason", e), ConnectionRefusedError)
+            off = off and isinstance(getattr(e, "reason", e), ConnectionRefusedError)
+            if not off and left < 4:  # it did take the request: no need to wait for it again and again
+                break
         if left:
             time.sleep(3)
-    sys.exit("RAABTA is not running." if off else "RAABTA is very slow right now, but it is running. What you asked for has probably gone through, so don't send it again in other words. "
+    sys.exit("RAABTA doesn't answer right now. It is starting again or this PC is full, and it comes back by itself. Nothing was sent: run exactly the same command again in 3 minutes, and tell the owner only if it still fails after 15" if off else "RAABTA is very slow right now, but it is running. What you asked for has probably gone through, so don't send it again in other words. "
              "Go on with something else. If you have to be sure, run exactly the same command again in a few minutes")
 
 

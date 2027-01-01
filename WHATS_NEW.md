@@ -1,5 +1,10 @@
 # What's new
 
+## 0.6.7
+
+- Fixed: when other programs kept the PC fully busy, RAABTA came last and calls waited for minutes. Windows had started it with low priority. Now it gets its turn like any other program
+- Fixed: on a full PC an AI was told that RAABTA is not running, although it was only slow. More calls can wait now, an AI tries longer, and it is told to try again instead of giving up
+
 ## 0.6.6
 
 - Fixed: a program that an AI had stopped itself still counted as running for up to two hours
