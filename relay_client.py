@@ -79,6 +79,7 @@ class Relay(threading.Thread):
         self.pieces = None  # and gives the pieces of a file, for the owner's phone only
         self.flow = collections.deque()  # files on their way: one piece at a time, so that nothing else has to wait
         self.listening = set()  # agents' devices that are waiting for a call right now
+        self.keeps = set()  # agents whose program finishes a call and waits for the next one with one command
         self.connected, self.problem = False, None
         self.pairing = None  # (locks, expiry, agent or None for a phone)
         self.alerts = None
@@ -282,6 +283,7 @@ class Relay(threading.Thread):
         agent = self.agents().get(h)
         if agent and q["path"] == "listen":
             self.listening.add(h)
+            (self.keeps.add if int((q.get("body") or {}).get("version") or 1) >= 2 else self.keeps.discard)(agent)
             self.log.listens(agent)
             return {"re": str(q["n"])[:64], "ok": True, "data": {}}
         look = not agent and q["path"] in ("today", "thumbs", "file", "watch", "search", "changes")  # only shows something, so a repeat may run again and nothing large is kept

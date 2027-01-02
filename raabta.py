@@ -49,7 +49,7 @@ from show import Show
 from stops import Stops
 from today import day
 from updates import Updates
-from works import Works
+from works import HABITS, Works
 
 DATA = os.environ.get("RAABTA_DATA") or os.path.join(HERE, "data")
 
@@ -480,6 +480,7 @@ def chat_list(log):
 SERVICES = {"search": "finds old calls of yours and of your projects: call search \"<words>\"",
             "schedule": "rings an AI at a set time: call schedule \"every day 9:00 | claude in <project> | what it should do\". Also call schedule \"list\"",
             "answered": "takes your own question off the owner's screen once they have answered it to you: call answered \"<number of the question> | <what they said>\"",
+            "program": "the newest version of your own line program: run python3 muse_line.py update",
             "note": "what every AI of a project should know: call note \"<project> | <one line to add>\", or call note \"<project>\" to read it"}
 
 
@@ -488,7 +489,7 @@ def listed(log, words, who):
     return "\n".join(rows) or "Nothing found in your own calls and projects."
 
 
-def remote_action(log, agent, action, b):
+def remote_action(log, agent, action, b, keeps=False):
     """Everything an agent outside this PC may do. Nothing here can approve, answer as the owner, pair or pause."""
     phone = cfg_connector(log, agent) == "relay"  # its program knows only call, so search and schedule are numbers to ring
     if action == "chats":
@@ -496,6 +497,9 @@ def remote_action(log, agent, action, b):
         return {"chats": chat_list(log)["chats"] + extra}
     if action == "search":
         return {"say": listed(log, b["text"], agent)}
+    if action == "call" and phone and str(b.get("to")).strip().lower() == "program":
+        with open(os.path.join(HERE, "connectors", "muse_line.py"), encoding="utf-8") as f:
+            return {"say": f.read(), "whole": True}
     if action in ("call", "ring") and phone and str(b.get("to")).strip().lower() in SERVICES:
         return {"say": {"answered": lambda text: log.asked.told(agent, text), "search": lambda text: listed(log, text, agent), "schedule": lambda text: log.plans.asked(agent, text), "note": lambda text: log.works.note_by(agent, text)}[str(b["to"]).strip().lower()](b["text"])}
     if action == "call":
@@ -507,15 +511,39 @@ def remote_action(log, agent, action, b):
     c = log.by_code(b["code"])
     if app_of(c["receiver"]) != agent:
         raise CallError("unknown call code")
-    return call_action(log, action, c, b)
+    if action == "read" and phone:
+        return {"say": remote_prompt(log, log.explained(c), keeps)}
+    done = call_action(log, action, c, b)
+    return {**done, "whole": True} if b.get("next") else done  # it listens again in a moment, so there is nothing to remind it of
 
 
-def remote_call(log, agent):
-    """The next call for an agent outside this PC, written with the commands it has there."""
+def remote_prompt(log, call, keeps):
+    """With the commands it has there. A newer program finishes a call and waits for the next one in one go, so nobody has to remember to listen again."""
+    text, old = prompt(call, False, log.name, True, phone="python3 muse_line.py"), f"run: python3 muse_line.py hang_up {call['code']} "
+    if not keeps:
+        return text
+    for head in ("When finished, ", "As soon as you have stopped, "):
+        text = text.replace(head + old, head + old.replace("run:", "run this as a background process:").replace("hang_up", "next"))
+    return text.replace("\nRun: " + old[5:], "\nRun this as a background process: " + old[5:].replace("hang_up", "next")) + (
+        f"\nThat next command sends your result and then waits for the next call. It ends when one comes, and that wakes you, so you never start listen after a call. {DIRECTLY}")
+
+
+def remote_call(log, agent, keeps=False):
+    """The next call for an agent outside this PC."""
     call = log.next_call(agent)
     if call:
         say(f"call {call['id']}: ringing {agent}, try {call['tries']}")
-        return {"id": call["id"], "code": call["code"], "prompt": prompt(call, False, log.name, True, phone="python3 muse_line.py")}
+        return {"id": call["id"], "code": call["code"], "prompt": remote_prompt(log, call, keeps)}
+
+
+DIRECTLY = "Start it directly as a background task of your own chat, because only that wakes you when it ends: no nohup, setsid, & or loop, and not from a schedule or a script."
+
+
+def listener_off(log, relay, agent, reply):
+    """An AI on another computer starts its listener again after each call. If it forgot, no call reaches it, so the reply says it."""
+    if not isinstance(reply, dict) or "say" not in reply or reply.get("whole") or relay.agent_status(agent) != "unplugged" or log._all("select 1 from calls where receiver=? and state='answered' limit 1", agent):
+        return reply
+    return {**reply, "say": reply["say"] + f"\n\nYour listener is off, so no call reaches you and the owner sees you as not listening. Start it again now: python3 muse_line.py listen\n{DIRECTLY}"}
 
 
 def app_state(log, openers, count=80, longest=None, relay=None):
@@ -673,7 +701,7 @@ def make_handler(log, keys, port, openers, relay=None):
                         say(f"call {call['id']}: ringing {log.name(call['receiver'])}, try {call['tries']}")
                         chat = call["receiver"].partition(":")[2] or log.book.main(agent)
                         forward = chat if listener and chat and chat != listener else None  # the operator passes it on to that chat
-                        return {**{k: call[k] for k in ("id", "code", "task", "kind", "sender", "message")}, "from": log.name(call["sender"]), "about": call.get("about", ""), "forward": forward, "prompt": prompt(call, False, log.name, bool(forward), bool(forward)), "conversation": chat,
+                        return {**{k: call[k] for k in ("id", "code", "task", "kind", "sender", "message")}, "from": log.name(call["sender"]), "about": call.get("about", "").replace(HABITS, "").strip(), "forward": forward, "prompt": prompt(call, False, log.name, bool(forward), bool(forward)), "conversation": chat,
                                 "model": log.cfg["agents"][agent]["model"]}
                     time.sleep(0.5)
                 return {}
@@ -865,9 +893,9 @@ def main():
         say(f"relay not available: {e}")
     server = Server(("127.0.0.1", port), make_handler(log, keys, port, openers, relay))  # fails here if one is already running
     if relay:
-        relay.agent_act = lambda agent, action, b: told(b, remote_action(log, agent, action, clean(b)))
+        relay.agent_act = lambda agent, action, b: listener_off(log, relay, agent, told(b, remote_action(log, agent, action, clean(b), agent in relay.keeps)))
         relay.pieces = lambda b: log.show.pieces(log.get(int(b["call"])), str(b["key"]), b.get("part", 0), b["count"])
-        relay.agent_call = lambda agent: remote_call(log, agent)
+        relay.agent_call = lambda agent: remote_call(log, agent, agent in relay.keeps)
         log.book.reachable = lambda agent: cfg_connector(log, agent) != "relay" or bool(relay.agent_status(agent))
         relay.alerts = Alerts(log, relay, os.path.join(DATA, "alerts.key"), say)
         relay.alerts.unplugged = lambda agent: (time.time() - HEARD.get(agent, BOOT) > 60 if cfg["agents"][agent]["connector"] == "chat"

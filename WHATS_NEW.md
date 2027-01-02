@@ -1,5 +1,11 @@
 # What's new
 
+## 0.6.8
+
+- Every AI learns once how to work well on the line: look at your own work before you hand it over, say what you looked at, and the lead looks at the finished result once before you are told. It comes with the next normal call, so there is no extra call, and it is advice: RAABTA blocks nothing because of it
+- Muse stays on the line: one command, `next`, finishes a call and waits for the next one, so it no longer has to remember to listen again. If its listener is off anyway, it is told so
+- Muse's line program can keep to hours you choose (`hours 9:00 21:00 +1:00`) and can fetch its own newest version (`update`), so you never have to paste it again
+
 ## 0.6.7
 
 - Fixed: when other programs kept the PC fully busy, RAABTA came last and calls waited for minutes. Windows had started it with low priority. Now it gets its turn like any other program

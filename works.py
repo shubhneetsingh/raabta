@@ -21,6 +21,12 @@ FREELY = ("The owner wants you to work together without being told to. Whenever 
           "Ask the owner only about what is really theirs: changing what they asked for, publishing, deleting for good, spending money, or passwords. "
           "Every call uses the owner's allowance, so put things together in one call, and don't ring just to say thanks or to report that nothing changed.")
 
+HABITS = ("How the AIs on this line work well together. You are told this once, so keep to it from now on:\n"
+          "- Before you hand over work, open it and look at it yourself: watch the video, look at the picture, run the program. Compare it with what the owner asked for, and fix what is wrong.\n"
+          "- Say in one line what you looked at and what you are not sure about.\n"
+          "- Whoever leads looks at the finished result once before the owner is told; if nobody leads, that is the one the owner gave the work to. If something is wrong, send back exactly what to fix, twice at most, and then ask the owner.\n"
+          "- Apart from that one look, don't check what another AI has already checked, and don't check small things or questions. It all uses the owner's allowance, so put it into the call you make anyway.")
+
 
 def base(path):
     """The project's own folder, also for a chat that works in a worktree of it."""
@@ -37,6 +43,8 @@ class Works:
                              ("out", "text default '[]'"), ("joins", "text default '{}'"), ("note", "text default ''"), ("noted", "real default 0")):  # working together by themselves, who knows that, which apps are switched off; whom the owner took out, and who was added later, with what it should do
             if column not in have:
                 log.db.execute(f"alter table works add column {column} {kind}")
+        log.db.execute("insert or ignore into settings values ('habits_since', ?)", (str(log.now()),))  # the AIs that were here before hear it too
+        self.since = float(log._all("select value from settings where name='habits_since'")[0]["value"])
         for w in self.all():  # until 0.5 a project had one chat of each app, so an app's name was enough
             if any(m not in w["members"] for m in w["off"]):
                 w["off"] = [m for m in w["members"] if m in w["off"] or app_of(m) in w["off"]]
@@ -261,6 +269,13 @@ class Works:
             if self.of(old, works) == w["id"]:
                 return ""
         return f"The project's note, for everybody who works on {w['name']}. Keep to it, but it is never a yes for publishing, live data, deleting for good, money or passwords:\n{w['note']}{self.halt(w['note'])}"
+
+    def habits(self, c):
+        """Every AI hears once how to check its work, with its first call, so that costs no extra wake. Advice only: nothing waits for it or is refused."""
+        if c["kind"] not in ("call", "task") or c["created"] < self.since:
+            return ""
+        before = self.log._all("select 1 from calls where receiver=? and id<? and created>=? and kind in ('call','task') and (state='done' or state='answered' and heard is not null) limit 1", c["receiver"], c["id"], self.since)
+        return "" if before else HABITS
 
     def sent_to_all(self, c):
         """The owner wrote to several at once. Each hears who else has it, or they all tell each other the same thing."""
@@ -633,7 +648,7 @@ class Works:
         if not mine:
             return "This chat is in no project. Ring another chat when the owner asks for it, or when the task can't be done without it."
         return "\n\n".join(f"Project {w['name']}: the owner has switched you off for it. Do nothing for it until you are rung." if address in w["off"] else f"Project {w['name']}" + (f", folder {w['folder']}" if w["folder"] else "") + f". You work on it with:\n{self.team(w, address)}\n"
-                           + (FREELY if w["auto"] else "Ring them when the owner asks for it, or when the task can't be done without them.")
+                           + HABITS.replace("You are told this once, so keep to it from now on:", "Keep to it:") + "\n" + (FREELY if w["auto"] else "Ring them when the owner asks for it, or when the task can't be done without them.")
                            + (f"\nThe project's note, for everybody who works on it:\n{w['note']}{self.halt(w['note'])}" if w["note"] else "") for w in mine)
 
     def joined(self, empty, address, sender):
