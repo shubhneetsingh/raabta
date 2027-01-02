@@ -489,7 +489,7 @@ def listed(log, words, who):
     return "\n".join(rows) or "Nothing found in your own calls and projects."
 
 
-def remote_action(log, agent, action, b, keeps=False):
+def remote_action(log, agent, action, b, version=None):
     """Everything an agent outside this PC may do. Nothing here can approve, answer as the owner, pair or pause."""
     phone = cfg_connector(log, agent) == "relay"  # its program knows only call, so search and schedule are numbers to ring
     if action == "chats":
@@ -512,15 +512,25 @@ def remote_action(log, agent, action, b, keeps=False):
     if app_of(c["receiver"]) != agent:
         raise CallError("unknown call code")
     if action == "read" and phone:
-        return {"say": remote_prompt(log, log.explained(c), keeps)}
+        return {"say": remote_prompt(log, log.explained(c), version)}
     done = call_action(log, action, c, b)
     return {**done, "whole": True} if b.get("next") else done  # it listens again in a moment, so there is nothing to remind it of
 
 
-def remote_prompt(log, call, keeps):
+def newest_line():
+    with open(os.path.join(HERE, "connectors", "muse_line.py"), encoding="utf-8") as f:
+        return int(re.search(r"^VERSION = (\d+)", f.read(), re.M)[1])
+
+
+def remote_prompt(log, call, version):
     """With the commands it has there. A newer program finishes a call and waits for the next one in one go, so nobody has to remember to listen again."""
     text, old = prompt(call, False, log.name, True, phone="python3 muse_line.py"), f"run: python3 muse_line.py hang_up {call['code']} "
-    if not keeps:
+    if version and version < newest_line():  # it was connected with an older RAABTA, and nobody else tells it
+        get = ("python3 muse_line.py update" if version >= 2 else
+               "python3 muse_line.py call program newest > muse_line_new.py && python3 -m py_compile muse_line_new.py && cp muse_line.py muse_line_old.py && mv muse_line_new.py muse_line.py")
+        text += (f"\n\nOne more thing, after this call: there is a newer version of your line program, with which calls wake you more reliably. Your connection stays the same. Get it from the owner's PC over this line: {get}\n"
+                 f"Then end your old listener and any loop around it, and run: python3 muse_line.py listen\n{DIRECTLY}")
+    if (version or 1) < 2:
         return text
     for head in ("When finished, ", "As soon as you have stopped, "):
         text = text.replace(head + old, head + old.replace("run:", "run this as a background process:").replace("hang_up", "next"))
@@ -528,12 +538,12 @@ def remote_prompt(log, call, keeps):
         f"\nThat next command sends your result and then waits for the next call. It ends when one comes, and that wakes you, so you never start listen after a call. {DIRECTLY}")
 
 
-def remote_call(log, agent, keeps=False):
+def remote_call(log, agent, version=None):
     """The next call for an agent outside this PC."""
     call = log.next_call(agent)
     if call:
         say(f"call {call['id']}: ringing {agent}, try {call['tries']}")
-        return {"id": call["id"], "code": call["code"], "prompt": remote_prompt(log, call, keeps)}
+        return {"id": call["id"], "code": call["code"], "prompt": remote_prompt(log, call, version)}
 
 
 DIRECTLY = "Start it directly as a background task of your own chat, because only that wakes you when it ends: no nohup, setsid, & or loop, and not from a schedule or a script."
@@ -893,9 +903,9 @@ def main():
         say(f"relay not available: {e}")
     server = Server(("127.0.0.1", port), make_handler(log, keys, port, openers, relay))  # fails here if one is already running
     if relay:
-        relay.agent_act = lambda agent, action, b: listener_off(log, relay, agent, told(b, remote_action(log, agent, action, clean(b), agent in relay.keeps)))
+        relay.agent_act = lambda agent, action, b: listener_off(log, relay, agent, told(b, remote_action(log, agent, action, clean(b), relay.programs.get(agent))))
         relay.pieces = lambda b: log.show.pieces(log.get(int(b["call"])), str(b["key"]), b.get("part", 0), b["count"])
-        relay.agent_call = lambda agent: remote_call(log, agent, agent in relay.keeps)
+        relay.agent_call = lambda agent: remote_call(log, agent, relay.programs.get(agent))
         log.book.reachable = lambda agent: cfg_connector(log, agent) != "relay" or bool(relay.agent_status(agent))
         relay.alerts = Alerts(log, relay, os.path.join(DATA, "alerts.key"), say)
         relay.alerts.unplugged = lambda agent: (time.time() - HEARD.get(agent, BOOT) > 60 if cfg["agents"][agent]["connector"] == "chat"

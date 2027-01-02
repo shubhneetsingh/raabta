@@ -1,5 +1,9 @@
 # What's new
 
+## 0.6.9
+
+- A Muse that was connected with an older version is told with its calls how to get the newest line program from your PC, until it has it. You do not have to do anything for it
+
 ## 0.6.8
 
 - Every AI learns once how to work well on the line: look at your own work before you hand it over, say what you looked at, and the lead looks at the finished result once before you are told. It comes with the next normal call, so there is no extra call, and it is advice: RAABTA blocks nothing because of it
